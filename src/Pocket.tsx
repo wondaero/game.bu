@@ -1,0 +1,447 @@
+import { useEffect, useRef, useReducer, useState } from 'react'
+import { config as c } from './config'
+import {
+  advance,
+  assets,
+  buy,
+  goals,
+  grant,
+  invest,
+  level,
+  locked,
+  price,
+  refresh,
+  speed,
+  stats,
+  type Product,
+} from './engine'
+import { session } from './session'
+import { Pixel, Scene } from './Art'
+const money = (v: number) => v.toLocaleString('ko-KR') + '원'
+function time(v: number) {
+  const n = Math.max(0, Math.ceil(v))
+  return (
+    [n >= 60 ? Math.floor(n / 60) + '시간' : '', n % 60 ? (n % 60) + '분' : '']
+      .join(' ')
+      .trim() || '0분'
+  )
+}
+const pct = (n: number) => +(100 * n).toFixed(2) + '%'
+const family = (p: Product) => c.families[p.family][0] + ' Lv.' + p.level
+const paths = {
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  market: 'M3 10l2-7h14l2 7q-2 4-6 0-3 4-6 0-4 4-6 0M5 12v9h14v-9M10 21v-6h4v6',
+  slots: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+  book: 'M12 6Q8 3 3 5v14q5-2 9 1 4-3 9-1V5q-5-2-9 1v14',
+}
+function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d={paths[name]} />
+    </svg>
+  )
+}
+const game = session()
+function Details({ p }: { p: Product }) {
+  return (
+    <>
+      <div className="line">
+        <span>최소 투자금</span>
+        <strong>{money(p.min)}</strong>
+      </div>
+      <div className="line">
+        <span>성공 확률</span>
+        <strong>{pct(p.p)}</strong>
+      </div>
+      <div className="returns">
+        <span>성공 ×{p.m.toFixed(2)}</span>
+        <span>실패 ×{p.f.toFixed(2)}</span>
+      </div>
+    </>
+  )
+}
+export default function Pocket() {
+  const [, render] = useReducer((x) => x + 1, 0)
+  const [panel, open] = useState<string | Product>('')
+  const [amount, set] = useState('')
+  const [seen, read] = useState(game.state.history[0]?.id ?? 0)
+  const s = game.state
+  const taps = useRef({ at: 0, count: 0 })
+  function secret() {
+    const now = performance.now()
+    const t = taps.current
+    t.count = now - t.at > c.tapGap ? 1 : t.count + 1
+    t.at = now
+    if (t.count >= c.taps) {
+      open('개발자 패널')
+      t.count = 0
+    }
+  }
+  const results = s.history.filter((x) => x.id > seen)
+  const p = typeof panel === 'object' ? panel : null
+  const active = s.slots.filter(Boolean).length
+  const close = () => open('')
+  useEffect(() => game.listen(render), [])
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') close()
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [])
+  function act(fn: () => void) {
+    game.sync()
+    fn()
+    game.save()
+    render()
+  }
+  const unavailable =
+    p &&
+    (!s.market.includes(p)
+      ? '교체된 상품입니다'
+      : locked(s, p)
+        ? '총자산 ' + money(p.min) + '부터 가능'
+        : active === s.slots.length
+          ? '빈 슬롯이 없습니다'
+          : s.recover
+            ? '복구 대기 중'
+            : !Number.isSafeInteger(+amount) ||
+                +amount < p.min ||
+                +amount > s.cash
+              ? '투자 금액을 확인하세요'
+              : '')
+  return (
+    <main>
+      <header>
+        <button className="brand" onClick={secret}>
+          <Pixel n={6} />
+          머니포켓
+        </button>
+        <nav>
+          <button onClick={() => open('계열 도감')}>
+            <Icon name="book" />
+            도감
+          </button>
+          <button onClick={() => open('투자 기록')}>
+            <Icon name="history" />
+            기록
+          </button>
+        </nav>
+      </header>
+      {game.warning && <aside>{game.warning}</aside>}
+      <section className="hero">
+        <Scene />
+        <div className="balance">
+          <div className="caption">
+            <Pixel n={6} />
+            보유 현금
+          </div>
+          <h1>{money(s.cash)}</h1>
+          <div className="summary">
+            <span>
+              총자산 <b>{money(assets(s))}</b>
+            </span>
+            <span>
+              파산 <b>{s.failures}회</b>
+            </span>
+          </div>
+        </div>
+      </section>
+      {s.recover > 0 && (
+        <aside>
+          파산 · 화면을 켜 두면 {time(s.recover - s.now)} 후 {money(c.initial)}{' '}
+          복구
+        </aside>
+      )}
+      <section>
+        <h2>
+          <Icon name="slots" />
+          투자 슬롯{' '}
+          <small>
+            {active}/{s.slots.length}
+          </small>
+          <button className="add" onClick={() => open('슬롯 구매')}>
+            ＋ 슬롯 구매
+          </button>
+        </h2>
+        <div className="slots">
+          {s.slots.map((x, i) =>
+            x ? (
+              <article key={i}>
+                <div className="line">
+                  <b>
+                    {x.product.name} · {money(x.amount)}
+                  </b>
+                  <strong>{time(x.end - s.now)} 남음</strong>
+                </div>
+                <progress
+                  value={x.product.time - x.end + s.now}
+                  max={x.product.time}
+                />
+                <button
+                  className="yellow"
+                  disabled={x.cut >= x.product.limit}
+                  onClick={() => act(() => speed(s, i))}
+                >
+                  {x.product.limit
+                    ? x.cut >= x.product.limit
+                      ? '단축 완료'
+                      : '⚡ 앞당기기 ' +
+                        pct(x.cut) +
+                        ' / ' +
+                        pct(x.product.limit)
+                    : '단축 불가'}
+                </button>
+              </article>
+            ) : (
+              <button
+                key={i}
+                className="empty"
+                onClick={() =>
+                  document
+                    .getElementById('market')
+                    ?.scrollIntoView({ behavior: 'smooth' })
+                }
+              >
+                <b>＋</b>시장에서 투자할 상품을 선택하세요
+              </button>
+            ),
+          )}
+        </div>
+      </section>
+      <section id="market">
+        <h2>
+          <Icon name="market" />
+          투자 시장 <small>{s.market.length}</small>
+          <span className="timer">
+            <Icon name="clock" />
+            {time(s.next - s.now)} 후 교체
+          </span>
+        </h2>
+        <div className="grid">
+          {s.market.map((item) => {
+            const lock = locked(s, item)
+            return (
+              <button
+                className="card"
+                key={item.id}
+                onClick={() => {
+                  set(String(item.min))
+                  open(item)
+                }}
+              >
+                <div className="product">
+                  <i className={'tile t' + item.family}>
+                    <Pixel n={item.family} />
+                  </i>
+                  <div>
+                    <small>{family(item)}</small>
+                    <h3>{item.name}</h3>
+                  </div>
+                </div>
+                <div className="tags">
+                  <span className={item.f === 1 ? 'safe' : 'risk'}>
+                    {item.f === 1 ? '원금 보장' : '공격형'}
+                  </span>
+                  <span>
+                    <Icon name="clock" />
+                    {time(item.time)}
+                  </span>
+                </div>
+                <Details p={item} />
+                <div className={'cta ' + (lock ? 'locked' : '')}>
+                  {lock ? (
+                    <>
+                      <Icon name="lock" />
+                      다음 단계
+                    </>
+                  ) : (
+                    '투자하기'
+                  )}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+      <footer>화면이 보이는 동안에만 시간이 흐릅니다.</footer>
+      {panel && (
+        <div className="overlay" onClick={close}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>
+              {p ? p.name : String(panel)}
+              <button aria-label="닫기" onClick={close}>
+                ✕
+              </button>
+            </h2>
+            {p && (
+              <>
+                <p>
+                  {family(p)} · {time(p.time)} ·{' '}
+                  {p.limit ? '최대 ' + pct(p.limit) + ' 단축' : '단축 불가'}
+                </p>
+                <Details p={p} />
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    act(() => {
+                      if (invest(s, p.id, +amount)) {
+                        close()
+                        window.scrollTo(0, 0)
+                      }
+                    })
+                  }}
+                >
+                  <label htmlFor="amount">
+                    투자 금액 (원) · 보유 {money(s.cash)}
+                  </label>
+                  <div className="line">
+                    <input
+                      id="amount"
+                      inputMode="numeric"
+                      value={amount}
+                      onChange={(e) => set(e.target.value.replace(/\D/g, ''))}
+                    />
+                    <button type="button" onClick={() => set(String(s.cash))}>
+                      전액
+                    </button>
+                  </div>
+                  <button className="yellow" disabled={!!unavailable}>
+                    {unavailable || money(+amount) + ' 투자하기'}
+                  </button>
+                </form>
+              </>
+            )}
+            {panel === '슬롯 구매' && (
+              <>
+                <p>
+                  동시에 투자할 수 있는 슬롯이 하나 늘어납니다. 구매 후 총자산이
+                  최소 투자금보다 적으면 파산합니다.
+                </p>
+                <button
+                  className="yellow"
+                  disabled={s.cash < price(s) || !!s.recover}
+                  onClick={() =>
+                    act(() => {
+                      buy(s)
+                      close()
+                    })
+                  }
+                >
+                  {money(price(s))} ·{' '}
+                  {s.cash < price(s) ? '현금 부족' : '구매하기'}
+                </button>
+              </>
+            )}
+            {panel === '계열 도감' && (
+              <>
+                <p>
+                  완료한 투자만 누적됩니다. 최고 레벨에 도달하면 마스터 칭호를
+                  얻습니다. 해금한 상품은 시장 교체 시 등장합니다.
+                </p>
+                {c.families.map(([name], i) => {
+                  const lv = level(s, i),
+                    j = lv - 1
+                  return (
+                    <p className="line" key={name}>
+                      <b>
+                        {name} Lv.{lv}
+                      </b>
+                      {lv > goals().length
+                        ? name + ' 마스터'
+                        : s.xp[i][j] +
+                          ' / ' +
+                          goals()[j] +
+                          (c.levels.byCount ? '회' : '원')}
+                    </p>
+                  )
+                })}
+              </>
+            )}
+            {panel === '투자 기록' &&
+              (s.history.length ? (
+                s.history.map((x) => (
+                  <p key={x.id} className="line">
+                    {x.name} {money(x.amount)}
+                    <b>
+                      {x.success ? '성공' : '실패'} · {money(x.paid)} 수령
+                    </b>
+                  </p>
+                ))
+              ) : (
+                <p>아직 완료한 투자가 없습니다.</p>
+              ))}
+            {panel === '개발자 패널' && (
+              <>
+                <div className="tools">
+                  {c.fast.map((v) => (
+                    <button key={v} onClick={() => act(() => advance(s, v))}>
+                      +{time(v)}
+                    </button>
+                  ))}
+                  <button onClick={() => act(() => refresh(s))}>
+                    시장 교체
+                  </button>
+                  <button onClick={() => act(() => grant(s))}>
+                    +{money(c.grant)}
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (confirm('저장된 진행을 초기화할까요?'))
+                        act(() => {
+                          game.reset()
+                          read(0)
+                          close()
+                        })
+                    }}
+                  >
+                    저장 초기화
+                  </button>
+                </div>
+                <p>상품 · 시간당 기대 수익 / 성장률 g</p>
+                {s.market.map((v) => (
+                  <div key={v.id} className="line">
+                    {v.name}
+                    <b>
+                      {pct(stats(v).r)} / {pct(stats(v).g)}
+                    </b>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {results.length > 0 && (
+        <button
+          className="toast"
+          role="status"
+          onClick={() => read(results[0].id)}
+        >
+          {results.map((x) => (
+            <div key={x.id}>
+              {x.name} {x.success ? '성공!' : '실패'} · {money(x.paid)} 수령　✕
+            </div>
+          ))}
+        </button>
+      )}
+    </main>
+  )
+}

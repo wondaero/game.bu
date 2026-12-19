@@ -1,0 +1,133 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { config as c } from '../src/config.ts'
+import {
+  create,
+  advance,
+  assets,
+  refresh,
+  price,
+  buy,
+  speed,
+  level,
+  invest,
+  locked,
+  stats,
+} from '../src/engine.ts'
+test('identical actions and seed, including time split across reloads', () => {
+  const a = create(),
+    b = create()
+  for (const s of [a, b]) assert(invest(s, s.market[0].id, s.cash))
+  advance(a, 720)
+  advance(b, 15)
+  const restored = JSON.parse(JSON.stringify(b))
+  advance(restored, 705)
+  assert.deepEqual(a, restored)
+  assert.equal(a.history.length, 1)
+})
+test('all tiers, levels and seed samples meet rounded growth bands', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const s = create(seed)
+    for (const [stage, t] of c.tiers.entries()) {
+      s.cash = t.min
+      for (let lv = 1; lv <= 3; lv++) {
+        s.xp = s.xp.map(() =>
+          c.levels.amounts.map((n, i) => (i + 1 < lv ? n : 0)),
+        )
+        refresh(s)
+        const boundary = stage === 0 ? 10 : 8
+        s.market.forEach((p, i) => {
+          const [lo, hi] =
+            i === 1
+              ? c.growth.boost
+              : i === boundary - 1
+                ? c.growth.trap
+                : c.growth.normal
+          const bonus = c.levels.bonus * (p.level - 1)
+          const { g } = stats(p)
+          assert(g >= lo + bonus && g <= hi + bonus)
+          assert(p.f >= 0.3 && p.f <= 1)
+          if (stage === 0 && !locked(s, p)) assert.equal(p.f, 1)
+          assert.equal(locked(s, p), i >= 8 && stage < 3)
+        })
+      }
+    }
+  }
+})
+test('partial market replacement and expiration', () => {
+  const s = create(),
+    old = s.market.slice()
+  advance(s, c.market.period)
+  assert.equal(
+    s.market.filter((p) => !old.includes(p)).length,
+    c.market.replace,
+  )
+  assert(!invest(s, old.find((p) => !s.market.includes(p)).id, 100))
+})
+test('bankruptcy recovers once after visible time', () => {
+  const s = create()
+  s.cash = price(s)
+  buy(s)
+  assert.equal(s.failures, 1)
+  advance(s, c.recovery - 0.01)
+  assert.equal(s.cash, 0)
+  advance(s, 0.01)
+  assert.equal(s.cash, c.initial)
+  assert.equal(s.recover, 0)
+})
+test('slot allocation, click throttle, scope, cap, and parallel settlement', () => {
+  const s = create()
+  s.cash = 900
+  buy(s)
+  const id = s.market[0].id
+  assert(!invest(s, id, 99))
+  assert(invest(s, id, 300))
+  assert(!invest(s, id, 101))
+  assert(invest(s, id, 100))
+  assert.equal(assets(s), 400)
+  speed(s, 0)
+  speed(s, 0)
+  assert.equal(s.slots[0].cut, 0.01)
+  assert.equal(s.slots[1].cut, 0)
+  c.click.all = true
+  try {
+    for (let i = 0; i < 60; i++) {
+      advance(s, 0.01)
+      speed(s, 1)
+    }
+  } finally {
+    c.click.all = false
+  }
+  assert(s.slots.every((x) => x.cut === 0.5))
+  advance(s, 15)
+  assert.equal(s.history.length, 2)
+  assert.equal(
+    s.cash,
+    s.history.reduce((a, x) => a + x.paid, 0),
+  )
+})
+test('completed principal including failed outcomes unlocks family levels', () => {
+  const s = create()
+  for (const amount of c.levels.amounts) {
+    s.cash = amount
+    refresh(s)
+    for (
+      let i = 0;
+      i < 20 &&
+      !s.market.some(
+        (x) => x.family === 0 && x.level === level(s, 0) && !locked(s, x),
+      );
+      i++
+    )
+      refresh(s)
+    const p = s.market.find(
+      (x) => x.family === 0 && x.level === level(s, 0) && !locked(s, x),
+    )
+    assert(p)
+    p.p = 0
+    assert(invest(s, p.id, amount))
+    assert.equal(level(s, 0), p.level)
+    advance(s, p.time)
+    assert.equal(level(s, 0), p.level + 1)
+  }
+})
