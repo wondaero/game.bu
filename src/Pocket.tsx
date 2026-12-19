@@ -11,6 +11,7 @@ import {
   locked,
   price,
   refresh,
+  remainingCut,
   updateBoard,
   hit,
   stats,
@@ -200,11 +201,11 @@ export default function Pocket() {
                   }}
                 >
                   투자 상세 ·{' '}
-                  {x.cut < x.product.limit
-                    ? '⚡ 시간 단축'
+                  {remainingCut(s, x) > 0
+                    ? <TimeLabel />
                     : x.product.limit
-                      ? '단축 완료'
-                      : '단축 불가'}
+                      ? '시간 조작 종료'
+                      : '시간 조작 불가'}
                 </button>
               </article>
             ) : (
@@ -255,7 +256,7 @@ export default function Pocket() {
                 </div>
                 <div className="tags">
                   <span className={item.limit ? 'boost' : 'risk'}>
-                    {item.limit ? '단축 가능' : '단축 불가'}
+                    {item.limit ? '시간 조작 가능' : '시간 조작 불가'}
                   </span>
                   <span className={item.f === 1 ? 'safe' : 'risk'}>
                     {item.f === 1 ? '원금 보장' : '공격형'}
@@ -301,7 +302,7 @@ export default function Pocket() {
               <>
                 <p>
                   {family(p)} · {time(p.time)} ·{' '}
-                  {p.limit ? '최대 ' + pct(p.limit) + ' 단축' : '단축 불가'}
+                  {p.limit ? '최대 ' + pct(p.limit) + ' 단축' : '시간 조작 불가'}
                 </p>
                 <Details p={p} />
                 <form
@@ -410,7 +411,11 @@ export default function Pocket() {
                   </button>
                   <button
                     onClick={() => {
-                      if (confirm('저장된 진행을 초기화할까요?'))
+                      if (
+                        confirm(
+                          '투자, 보유 자산, 도감과 기록을 모두 지우고 처음부터 시작할까요?',
+                        )
+                      )
                         act(() => {
                           game.reset()
                           read(0)
@@ -464,6 +469,10 @@ function duration(minutes: number) {
   )
 }
 
+function change(saved: number) {
+  return (saved > 0 ? '−' : saved < 0 ? '+' : '') + duration(Math.abs(saved))
+}
+
 function Rush({ index, close }: { index: number; close: () => void }) {
   const [playing, start] = useState(false)
   const [score, setScore] = useState({ total: 0, count: 0, last: 0 })
@@ -471,7 +480,7 @@ function Rush({ index, close }: { index: number; close: () => void }) {
   const s = game.state,
     x = s.slots[index],
     rules = c.click
-  const available = !!x && x.cut < x.product.limit
+  const available = !!x && remainingCut(s, x) > 0
   useEffect(() => {
     if (!playing || !available) return
     function tick() {
@@ -517,19 +526,18 @@ function Rush({ index, close }: { index: number; close: () => void }) {
           <Details p={p} />
           <p>
             {available
-              ? '사라지기 전에 버튼을 누르세요. 보상이 클수록 빨리 사라집니다.'
+              ? '같은 색 두 버튼 중 −를 누르세요. +는 직접 줄인 시간을 되돌립니다. 마지막 ' +
+                pct(1 - p.limit) +
+                '는 오토로 진행됩니다.'
               : p.limit
-                ? '최대 단축량에 도달했습니다.'
-                : '시간 단축이 불가능한 상품입니다.'}
+                ? '시간 조작이 종료되었습니다.'
+                : '시간 조작이 불가능한 상품입니다.'}
           </p>
           {available && (
             <>
-              <p>
-                추가 단축 가능 ·{' '}
-                {duration(Math.min(x.end - s.now, (p.limit - x.cut) * p.time))}
-              </p>
+              <p>더 줄일 수 있는 시간 · {duration(remainingCut(s, x))}</p>
               <button className="yellow" onClick={() => start(true)}>
-                ⚡ 시간 단축시키기
+                <TimeLabel />
               </button>
             </>
           )}
@@ -537,8 +545,8 @@ function Rush({ index, close }: { index: number; close: () => void }) {
       ) : (
         <>
           <div className="line">
-            <b>이번 단축 {duration(score.total)}</b>
-            <span>{score.count}개 성공</span>
+            <b>이번 변화 {change(score.total)}</b>
+            <span>{score.count}회 선택</span>
           </div>
           {available ? (
             <div
@@ -553,7 +561,7 @@ function Rush({ index, close }: { index: number; close: () => void }) {
                 function collect() {
                   game.sync()
                   const saved = hit(s, index, t)
-                  if (saved > 0) {
+                  if (!x?.board?.targets.includes(t)) {
                     game.save()
                     setScore((old) => ({
                       total: old.total + saved,
@@ -564,7 +572,7 @@ function Rush({ index, close }: { index: number; close: () => void }) {
                 }
                 return (
                   <button
-                    key={t.expires}
+                    key={t.expires + ':' + t.cell}
                     className={'orb grade' + t.grade}
                     style={{
                       gridColumn: (t.cell % rules.columns) + 1,
@@ -577,7 +585,8 @@ function Rush({ index, close }: { index: number; close: () => void }) {
                       if (e.detail === 0) collect()
                     }}
                   >
-                    −{duration(r.seconds / 60)}
+                    {t.sign === 1 ? '+' : '−'}
+                    {duration(r.seconds / 60)}
                     <i
                       style={{
                         transform:
@@ -594,13 +603,13 @@ function Rush({ index, close }: { index: number; close: () => void }) {
               })}
             </div>
           ) : (
-            <p>최대 단축량에 도달했습니다. 오토로 계속 진행합니다.</p>
+            <p>시간 조작이 종료되었습니다. 오토로 계속 진행합니다.</p>
           )}
           <div className="line">
             <strong key={score.count} className="gain">
-              {score.last ? '−' + duration(score.last) : '버튼을 누르세요'}
+              {score.count ? change(score.last) : '−를 누르세요'}
             </strong>
-            <span>한도 {duration((p.limit - x.cut) * p.time)} 남음</span>
+            <span>한도 {duration(remainingCut(s, x))} 남음</span>
           </div>
           <button className="yellow" onClick={close}>
             나가기
@@ -608,5 +617,31 @@ function Rush({ index, close }: { index: number; close: () => void }) {
         </>
       )}
     </>
+  )
+}
+
+function TimeLabel() {
+  return (
+    <span style={{ whiteSpace: 'nowrap' }}>
+      <svg
+        aria-hidden="true"
+        width="25"
+        height="22"
+        viewBox="0 0 28 24"
+        style={{ verticalAlign: 'middle' }}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="10" cy="10" r="8.5" fill="#fffdf4" />
+        <path d="M10 5v5l3 2" fill="none" />
+        <path
+          d="M22 7a5 5 0 0 0-6 6l-6 6a2 2 0 0 0 3 3l6-6a5 5 0 0 0 7-6l-3.5 3-3-3Z"
+          fill="#a6e2ff"
+        />
+      </svg>{' '}
+      시간 조작
+    </span>
   )
 }

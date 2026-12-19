@@ -94,14 +94,16 @@ test('slot allocation, click throttle, scope, cap, and parallel settlement', () 
   assert.equal(s.slots[1].cut, 0)
   c.click.all = true
   try {
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 100; i++) {
       advance(s, 0.01)
       speed(s, 1, 0.3)
     }
   } finally {
     c.click.all = false
   }
-  assert(s.slots.every((x) => x.cut === 0.5))
+  assert(
+    s.slots.every((x) => x.end >= 6 && x.end <= 7 && x.cut <= c.click.limit),
+  )
   advance(s, 15)
   assert.equal(s.history.length, 2)
   assert.equal(
@@ -144,39 +146,39 @@ test('random targets expire, cannot be reused, respect caps and leave other slot
   const [a, b] = s.slots
   const seed = s.seed
   updateBoard(s, 0)
-  const first = a.board.targets[0]
+  const first = a.board.targets.find((t) => t.sign === -1)
   advance(s, first.expires - s.now)
   assert.equal(hit(s, 0, first), 0)
-  advance(s, 0.1)
+  advance(s, 1)
   updateBoard(s, 0)
-  const target = a.board.targets[0]
+  const target = a.board.targets.find((t) => t.sign === -1)
   const before = b.end
   assert(hit(s, 0, target) > 0)
   advance(s, 0.01)
   assert.equal(hit(s, 0, target), 0)
   assert.equal(b.end, before)
   assert.equal(seed, s.seed)
-  advance(s, 0.1)
+  advance(s, 1)
   updateBoard(s, 0)
-  const rare = a.board.targets[0]
+  const rare = a.board.targets.find((t) => t.sign === -1)
   rare.grade = c.click.rewards.length - 1
   hit(s, 0, rare)
-  assert.equal(a.cut, a.product.limit)
-  assert(Math.abs(a.end - 15) < 1e-9)
+  assert(a.cut < a.product.limit)
+  assert(Math.abs(a.end - s.now - 6) < 1e-9)
 })
 
-test('30-minute target is valid at 499ms and expired at 500ms', () => {
+test('30-minute target is valid at 299ms and expired at 300ms', () => {
   const weights = c.click.rewards.map((r) => r.weight)
   try {
     c.click.rewards.forEach((r) => (r.weight = Number(r.seconds === 1800)))
-    for (const ms of [499, 500]) {
+    for (const ms of [299, 300]) {
       const s = create()
       invest(s, s.market[0].id, 100)
       updateBoard(s, 0)
-      const t = s.slots[0].board.targets[0]
-      assert.equal(t.expires, 500 / 60000)
+      const t = s.slots[0].board.targets.find((t) => t.sign === -1)
+      assert.equal(t.expires, 300 / 60000)
       advance(s, ms / 60000)
-      assert.equal(hit(s, 0, t), ms === 499 ? 15 : 0)
+      assert(Math.abs(hit(s, 0, t) - (ms === 299 ? 24 - s.now : 0)) < 1e-9)
     }
   } finally {
     c.click.rewards.forEach((r, i) => (r.weight = weights[i]))
@@ -185,7 +187,7 @@ test('30-minute target is valid at 499ms and expired at 500ms', () => {
 
 test('restore disabled investments without resetting time or cash', () => {
   const s = create()
-  assert(s.market.every(p => p.limit > 0))
+  assert(s.market.every((p) => p.limit > 0))
   const p = s.market[0]
   p.time = 120
   p.limit = 0
@@ -196,5 +198,37 @@ test('restore disabled investments without resetting time or cash', () => {
   assert.equal(saved.cash, 0)
   assert.equal(saved.slots[0].end - saved.now, 115)
   updateBoard(saved, 0)
-  assert(hit(saved, 0, saved.slots[0].board.targets[0]) > 0)
+  assert(
+    hit(
+      saved,
+      0,
+      saved.slots[0].board.targets.find((t) => t.sign === -1),
+    ) > 0,
+  )
+})
+
+test('paired signs share a reward and deadline, plus only undoes manual savings', () => {
+  const s = create()
+  invest(s, s.market[0].id, 100)
+  const x = s.slots[0]
+  const end = x.end
+  speed(s, 0, 0.1)
+  advance(s, 1)
+  updateBoard(s, 0)
+  const { targets, next } = x.board
+  assert.equal(targets.length, 2)
+  const [minus, plus] = targets.slice().sort((a, b) => a.sign - b.sign)
+  assert.equal(minus.sign, -1)
+  assert.equal(plus.sign, 1)
+  assert.equal(minus.grade, plus.grade)
+  assert.equal(minus.expires, plus.expires)
+  assert.notEqual(minus.cell, plus.cell)
+  assert(next - s.now >= 5 / 60 && next - s.now <= 1)
+  assert(hit(s, 0, plus) < 0)
+  assert.equal(x.end, end)
+  assert.equal(x.board.targets.length, 0)
+  advance(s, 0.01)
+  assert.equal(hit(s, 0, minus), 0)
+  updateBoard(s, 0)
+  assert.equal(x.board.targets.length, 0)
 })
