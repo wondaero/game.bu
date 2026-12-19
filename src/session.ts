@@ -1,5 +1,5 @@
 import { config as c } from './config'
-import { advance, create, type State, type Product } from './engine'
+import { advance, create, restoreLimits, type State, type Product } from './engine'
 const key = 'pocket-v1'
 export function session() {
   let warning = ''
@@ -53,7 +53,7 @@ export function session() {
               nonnegative(x.paid),
           )
         )
-          return s
+          return restoreLimits(s)
         throw Error()
       }
     } catch {

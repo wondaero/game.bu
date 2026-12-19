@@ -23,7 +23,7 @@ export const config = {
       { seconds: 1800, lifeMs: 500, weight: 1 },
     ],
     limit: 0.5,
-    disabled: 0.15,
+    disabled: 0,
     intervalMs: 120,
     all: false,
   },

@@ -286,3 +286,16 @@ export function speed(s: State, index: number, minutes: number) {
   advance(s, 0)
   return true
 }
+
+// Saved investments can outlive their market cards.
+export function restoreLimits(s: State) {
+  if (c.click.disabled === 0) {
+    for (const p of s.market) {
+      if (p.limit === 0) p.limit = c.click.limit
+    }
+    for (const x of s.slots) {
+      if (x?.product.limit === 0) x.product.limit = c.click.limit
+    }
+  }
+  return s
+}

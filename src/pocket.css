@@ -684,3 +684,7 @@ body:has(.overlay) {
     opacity: 0.4;
   }
 }
+.tags .boost {
+  background: #e3efff;
+  color: #22558d;
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { config as c } from '../src/config.ts'
 import {
   create,
+  restoreLimits,
   advance,
   assets,
   refresh,
@@ -180,4 +181,20 @@ test('30-minute target is valid at 499ms and expired at 500ms', () => {
   } finally {
     c.click.rewards.forEach((r, i) => (r.weight = weights[i]))
   }
+})
+
+test('restore disabled investments without resetting time or cash', () => {
+  const s = create()
+  assert(s.market.every(p => p.limit > 0))
+  const p = s.market[0]
+  p.time = 120
+  p.limit = 0
+  assert(invest(s, p.id, 100))
+  advance(s, 5)
+  const saved = restoreLimits(JSON.parse(JSON.stringify(s)))
+  assert.equal(saved.market[0].limit, c.click.limit)
+  assert.equal(saved.cash, 0)
+  assert.equal(saved.slots[0].end - saved.now, 115)
+  updateBoard(saved, 0)
+  assert(hit(saved, 0, saved.slots[0].board.targets[0]) > 0)
 })

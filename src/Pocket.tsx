@@ -254,6 +254,9 @@ export default function Pocket() {
                   </div>
                 </div>
                 <div className="tags">
+                  <span className={item.limit ? 'boost' : 'risk'}>
+                    {item.limit ? '단축 가능' : '단축 불가'}
+                  </span>
                   <span className={item.f === 1 ? 'safe' : 'risk'}>
                     {item.f === 1 ? '원금 보장' : '공격형'}
                   </span>
