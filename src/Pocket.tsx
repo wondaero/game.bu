@@ -11,7 +11,8 @@ import {
   locked,
   price,
   refresh,
-  speed,
+  updateBoard,
+  hit,
   stats,
   type Product,
 } from './engine'
@@ -92,6 +93,7 @@ export default function Pocket() {
   const results = s.history.filter((x) => x.id > seen)
   const p = typeof panel === 'object' ? panel : null
   const active = s.slots.filter(Boolean).length
+  const [slot, setSlot] = useState(0)
   const close = () => open('')
   useEffect(() => game.listen(render), [])
   useEffect(() => {
@@ -192,17 +194,17 @@ export default function Pocket() {
                 />
                 <button
                   className="yellow"
-                  disabled={x.cut >= x.product.limit}
-                  onClick={() => act(() => speed(s, i))}
+                  onClick={() => {
+                    setSlot(i)
+                    open('투자 상세')
+                  }}
                 >
-                  {x.product.limit
-                    ? x.cut >= x.product.limit
+                  투자 상세 ·{' '}
+                  {x.cut < x.product.limit
+                    ? '⚡ 시간 단축'
+                    : x.product.limit
                       ? '단축 완료'
-                      : '⚡ 앞당기기 ' +
-                        pct(x.cut) +
-                        ' / ' +
-                        pct(x.product.limit)
-                    : '단축 불가'}
+                      : '단축 불가'}
                 </button>
               </article>
             ) : (
@@ -280,7 +282,7 @@ export default function Pocket() {
       {panel && (
         <div className="overlay" onClick={close}>
           <div
-            className="sheet"
+            className={panel === '투자 상세' ? 'sheet rush' : 'sheet'}
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
@@ -291,6 +293,7 @@ export default function Pocket() {
                 ✕
               </button>
             </h2>
+            {panel === '투자 상세' && <Rush index={slot} close={close} />}
             {p && (
               <>
                 <p>
@@ -443,5 +446,164 @@ export default function Pocket() {
         </button>
       )}
     </main>
+  )
+}
+
+function duration(minutes: number) {
+  const seconds = Math.round(Math.max(0, minutes) * 60)
+  return (
+    [
+      seconds >= 60 ? time(Math.floor(seconds / 60)) : '',
+      seconds % 60 ? (seconds % 60) + '초' : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || '0초'
+  )
+}
+
+function Rush({ index, close }: { index: number; close: () => void }) {
+  const [playing, start] = useState(false)
+  const [score, setScore] = useState({ total: 0, count: 0, last: 0 })
+  const [, draw] = useReducer((n) => n + 1, 0)
+  const s = game.state,
+    x = s.slots[index],
+    rules = c.click
+  const available = !!x && x.cut < x.product.limit
+  useEffect(() => {
+    if (!playing || !available) return
+    function tick() {
+      if (document.visibilityState !== 'visible') return
+      game.sync()
+      updateBoard(game.state, index)
+      draw()
+    }
+    tick()
+    const timer = setInterval(tick, rules.frameMs)
+    return () => clearInterval(timer)
+  }, [playing, available, index, rules.frameMs])
+  if (!x)
+    return (
+      <>
+        <p>투자가 완료되었습니다.</p>
+        <button className="yellow" onClick={close}>
+          시장으로 돌아가기
+        </button>
+      </>
+    )
+  const p = x.product
+  return (
+    <>
+      <div className="product">
+        <i className={'tile t' + p.family}>
+          <Pixel n={p.family} />
+        </i>
+        <div>
+          <small>
+            {family(p)} · {money(x.amount)}
+          </small>
+          <h3>{p.name}</h3>
+        </div>
+      </div>
+      <div className="line">
+        <b>{duration(x.end - s.now)} 남음</b>
+        <span>오토 1배속</span>
+      </div>
+      <progress max={p.time} value={Math.max(0, p.time - x.end + s.now)} />
+      {!playing ? (
+        <>
+          <Details p={p} />
+          <p>
+            {available
+              ? '사라지기 전에 버튼을 누르세요. 보상이 클수록 빨리 사라집니다.'
+              : p.limit
+                ? '최대 단축량에 도달했습니다.'
+                : '시간 단축이 불가능한 상품입니다.'}
+          </p>
+          {available && (
+            <>
+              <p>
+                추가 단축 가능 ·{' '}
+                {duration(Math.min(x.end - s.now, (p.limit - x.cut) * p.time))}
+              </p>
+              <button className="yellow" onClick={() => start(true)}>
+                ⚡ 시간 단축시키기
+              </button>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="line">
+            <b>이번 단축 {duration(score.total)}</b>
+            <span>{score.count}개 성공</span>
+          </div>
+          {available ? (
+            <div
+              className="field"
+              style={{
+                gridTemplateColumns: 'repeat(' + rules.columns + ',1fr)',
+                gridTemplateRows: 'repeat(' + rules.rows + ',1fr)',
+              }}
+            >
+              {x.board?.targets.map((t) => {
+                const r = rules.rewards[t.grade]
+                function collect() {
+                  game.sync()
+                  const saved = hit(s, index, t)
+                  if (saved > 0) {
+                    game.save()
+                    setScore((old) => ({
+                      total: old.total + saved,
+                      last: saved,
+                      count: old.count + 1,
+                    }))
+                  }
+                }
+                return (
+                  <button
+                    key={t.expires}
+                    className={'orb grade' + t.grade}
+                    style={{
+                      gridColumn: (t.cell % rules.columns) + 1,
+                      gridRow: Math.floor(t.cell / rules.columns) + 1,
+                    }}
+                    onPointerDown={(e) => {
+                      if (e.button === 0) collect()
+                    }}
+                    onClick={(e) => {
+                      if (e.detail === 0) collect()
+                    }}
+                  >
+                    −{duration(r.seconds / 60)}
+                    <i
+                      style={{
+                        transform:
+                          'scaleX(' +
+                          Math.max(
+                            0,
+                            ((t.expires - s.now) * 60000) / r.lifeMs,
+                          ) +
+                          ')',
+                      }}
+                    />
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <p>최대 단축량에 도달했습니다. 오토로 계속 진행합니다.</p>
+          )}
+          <div className="line">
+            <strong key={score.count} className="gain">
+              {score.last ? '−' + duration(score.last) : '버튼을 누르세요'}
+            </strong>
+            <span>한도 {duration((p.limit - x.cut) * p.time)} 남음</span>
+          </div>
+          <button className="yellow" onClick={close}>
+            나가기
+          </button>
+        </>
+      )}
+    </>
   )
 }

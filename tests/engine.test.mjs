@@ -9,6 +9,8 @@ import {
   price,
   buy,
   speed,
+  hit,
+  updateBoard,
   level,
   invest,
   locked,
@@ -85,15 +87,15 @@ test('slot allocation, click throttle, scope, cap, and parallel settlement', () 
   assert(!invest(s, id, 101))
   assert(invest(s, id, 100))
   assert.equal(assets(s), 400)
-  speed(s, 0)
-  speed(s, 0)
+  speed(s, 0, 0.3)
+  speed(s, 0, 0.3)
   assert.equal(s.slots[0].cut, 0.01)
   assert.equal(s.slots[1].cut, 0)
   c.click.all = true
   try {
     for (let i = 0; i < 60; i++) {
       advance(s, 0.01)
-      speed(s, 1)
+      speed(s, 1, 0.3)
     }
   } finally {
     c.click.all = false
@@ -129,5 +131,53 @@ test('completed principal including failed outcomes unlocks family levels', () =
     assert.equal(level(s, 0), p.level)
     advance(s, p.time)
     assert.equal(level(s, 0), p.level + 1)
+  }
+})
+test('random targets expire, cannot be reused, respect caps and leave other slots alone', () => {
+  const s = create()
+  s.cash = 900
+  buy(s)
+  const id = s.market[0].id
+  invest(s, id, 100)
+  invest(s, id, 100)
+  const [a, b] = s.slots
+  const seed = s.seed
+  updateBoard(s, 0)
+  const first = a.board.targets[0]
+  advance(s, first.expires - s.now)
+  assert.equal(hit(s, 0, first), 0)
+  advance(s, 0.1)
+  updateBoard(s, 0)
+  const target = a.board.targets[0]
+  const before = b.end
+  assert(hit(s, 0, target) > 0)
+  advance(s, 0.01)
+  assert.equal(hit(s, 0, target), 0)
+  assert.equal(b.end, before)
+  assert.equal(seed, s.seed)
+  advance(s, 0.1)
+  updateBoard(s, 0)
+  const rare = a.board.targets[0]
+  rare.grade = c.click.rewards.length - 1
+  hit(s, 0, rare)
+  assert.equal(a.cut, a.product.limit)
+  assert(Math.abs(a.end - 15) < 1e-9)
+})
+
+test('30-minute target is valid at 499ms and expired at 500ms', () => {
+  const weights = c.click.rewards.map((r) => r.weight)
+  try {
+    c.click.rewards.forEach((r) => (r.weight = Number(r.seconds === 1800)))
+    for (const ms of [499, 500]) {
+      const s = create()
+      invest(s, s.market[0].id, 100)
+      updateBoard(s, 0)
+      const t = s.slots[0].board.targets[0]
+      assert.equal(t.expires, 500 / 60000)
+      advance(s, ms / 60000)
+      assert.equal(hit(s, 0, t), ms === 499 ? 15 : 0)
+    }
+  } finally {
+    c.click.rewards.forEach((r, i) => (r.weight = weights[i]))
   }
 })

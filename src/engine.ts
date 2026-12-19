@@ -12,7 +12,15 @@ export type Product = {
   f: number
   limit: number
 }
-type Investment = { product: Product; amount: number; end: number; cut: number }
+type Target = { cell: number; grade: number; expires: number }
+type Board = { seed: number; next: number; targets: Target[] }
+type Investment = {
+  board?: Board
+  product: Product
+  amount: number
+  end: number
+  cut: number
+}
 type Result = {
   name: string
   amount: number
@@ -62,7 +70,7 @@ export function stats({
     g: Math.expm1((p * Math.log(m) + (1 - p) * Math.log(f)) / t),
   }
 }
-function random(s: State) {
+function random(s: { seed: number }) {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0
   return s.seed / 4294967296
 }
@@ -221,14 +229,60 @@ export function advance(s: State, minutes: number) {
     }
   } while (s.now < target)
 }
-export function speed(s: State, index: number) {
+const rules = c.click
+export function updateBoard(s: State, index: number) {
+  const x = s.slots[index]
+  if (!x || x.cut >= x.product.limit) return
+  // Separate random stream so tapping never changes investment odds.
+  const b: Board = (x.board ??= {
+    seed: s.seed ^ x.product.id ^ index,
+    next: s.now,
+    targets: [],
+  })
+  b.targets = b.targets.filter((t) => t.expires > s.now)
+  if (s.now < b.next || b.targets.length >= rules.simultaneous) return
+  const cells = Array.from(
+    { length: rules.columns * rules.rows },
+    (_, i) => i,
+  ).filter((i) => !b.targets.some((t) => t.cell === i))
+  if (!cells.length) return
+  const cell = cells[Math.floor(random(b) * cells.length)]
+  let roll = random(b) * rules.rewards.reduce((v, r) => v + r.weight, 0)
+  const grade = rules.rewards.findIndex((r) => (roll -= r.weight) < 0)
+  b.targets.push({
+    cell,
+    grade,
+    expires: s.now + rules.rewards[grade].lifeMs / 60000,
+  })
+  const [min, max] = rules.gapMs
+  b.next = s.now + (min + random(b) * (max - min)) / 60000
+}
+
+export function hit(s: State, index: number, target: Target) {
+  const x = s.slots[index]
+  if (
+    !x?.board ||
+    !x.board.targets.includes(target) ||
+    target.expires <= s.now ||
+    x.cut >= x.product.limit
+  )
+    return 0
+  const before = x.end
+  if (!speed(s, index, rules.rewards[target.grade].seconds / 60)) return 0
+  x.board.targets = x.board.targets.filter((t) => t !== target)
+  return before - x.end
+}
+
+export function speed(s: State, index: number, minutes: number) {
+  if (!(minutes > 0)) return false
   if (!s.slots[index] || (s.now - s.last) * 60000 < c.click.intervalMs) return
   s.last = s.now
   s.slots.forEach((x, i) => {
     if (!x || (!c.click.all && index !== i)) return
-    const cut = Math.min(x.product.limit, x.cut + c.click.fraction)
+    const cut = Math.min(x.product.limit, x.cut + minutes / x.product.time)
     x.end = Math.max(s.now, x.end - (cut - x.cut) * x.product.time)
     x.cut = cut
   })
   advance(s, 0)
+  return true
 }
