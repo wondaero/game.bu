@@ -1,3 +1,8 @@
+# 머니포켓 저장소 이전 계획
+
+투자 게임 머니포켓은 현재 컬러 게임 저장소 `wondaero/game.color`에 임시로 보관하고 있습니다.
+저장소 소유자가 머니포켓 전용 저장소를 만들면 MVP(커밋 `78c8703`)와 이후 변경 사항을 새 저장소로 옮기고, 그곳에서 개발을 이어갑니다.
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
