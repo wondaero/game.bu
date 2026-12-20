@@ -17,6 +17,21 @@ npm run dev
 
 게임 설정은 `src/config.ts`, 규칙은 `src/engine.ts`, 저장 및 시간 관리는 `src/session.ts`에 있습니다. 진행 상황은 브라우저의 localStorage에 저장되므로 접속 주소가 달라지면 자동으로 이전되지 않습니다.
 
-## 저장소 이전
+## 개발 문서
 
-기존 `wondaero/game.color`에서 개발한 투자 게임과 변경 이력을 이 저장소로 옮겼습니다. 이후 투자 게임 개발은 `wondaero/game.bu`에서 진행합니다. 기존 컬러 게임 소스도 보관했습니다.
+- [현재 게임 규칙과 테스트 방법](docs/gameplay.md)
+- [개발 계획과 다음 작업](docs/roadmap.md)
+
+현재 버전은 로그인 없이 기기에 저장하는 MVP입니다. 다음 개발 목표는 Supabase를 이용한 계정 저장과 전체 자산 랭킹입니다. 아직 서버에 동기화되는 데이터는 없습니다.
+
+## 배포
+
+[머니포켓 실행](https://game-bu.eofhdnjs.workers.dev) · [GitHub 저장소](https://github.com/wondaero/game.bu)
+
+Cloudflare Workers 프로젝트 `game-bu`는 GitHub의 `main` 브랜치에 연결되어 있습니다. 프로젝트 루트에서 `npm run build`를 실행하고 `dist/`의 정적 파일을 배포합니다. 푸시 후 Cloudflare의 Deployments에서 해당 커밋과 배포 성공 여부를 확인합니다.
+
+현재 배포 명령은 다음과 같습니다.
+
+```sh
+npx wrangler deploy --name game-bu --assets=./dist --compatibility-date=2025-12-01
+```
