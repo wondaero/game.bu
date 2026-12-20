@@ -1,7 +1,11 @@
 import { config as c } from './config.ts'
+import { bounds, counts, effect, rank, tickets } from './market.ts'
 const { market: M, levels: L } = c
 export type Product = {
   id: number
+  tags?: number[]
+  max?: number
+  ratio?: number
   family: number
   name: string
   level: number
@@ -15,6 +19,7 @@ export type Product = {
 type Target = { sign: 1 | -1; cell: number; grade: number; expires: number }
 type Board = { seed: number; next: number; targets: Target[] }
 type Investment = {
+  discount?: number
   board?: Board
   product: Product
   amount: number
@@ -30,6 +35,9 @@ type Result = {
 }
 export type State = {
   seed: number
+  wallet: number[]
+  best: number
+  shared?: boolean
   serial: number
   now: number
   cash: number
@@ -137,6 +145,8 @@ export function refresh(s: State, full = true) {
 export function create(seed = c.seed): State {
   const s: State = {
     seed,
+    wallet: [],
+    best: 0,
     serial: 0,
     now: 0,
     cash: c.initial,
@@ -176,8 +186,12 @@ export function invest(s: State, id: number, amount: number) {
   return true
 }
 function reconcile(s: State, old: number) {
-  if (old !== tier(s)) refresh(s)
-  if (!s.recover && assets(s) < Math.min(...s.market.map((p) => p.min))) {
+  s.best = Math.max(s.best, rank(assets(s)))
+  if (old !== tier(s) && !s.shared) refresh(s)
+  if (
+    !s.recover &&
+    assets(s) < (s.shared ? 1 : Math.min(...s.market.map((p) => p.min)))
+  ) {
     s.failures++
     s.recover = s.now + c.recovery
   }
@@ -210,13 +224,15 @@ export function advance(s: State, minutes: number) {
       s.cash = c.initial
       s.recover = 0
     }
+    const sets = counts(s)
     s.slots.forEach((x, i) => {
       if (!x || x.end > s.now) return
       const { product: p, amount } = x,
-        success = random(s) < p.p
-      const paid = Math.round(amount * (success ? p.m : p.f))
+        terms = adjust(p, sets),
+        success = random(s) < terms.p
+      const paid = Math.round(amount * (success ? terms.m : p.f))
       s.cash += paid
-      if (p.level <= goals().length)
+      if (!p.tags && p.level <= goals().length)
         s.xp[p.family][p.level - 1] += L.byCount ? 1 : amount
       s.history.unshift({ id: ++s.serial, name: p.name, amount, paid, success })
       s.history.splice(c.history)
@@ -224,7 +240,7 @@ export function advance(s: State, minutes: number) {
     })
     reconcile(s, old)
     if (s.now >= s.next) {
-      refresh(s, false)
+      if (!s.shared) refresh(s, false)
       s.next += M.period
     }
   } while (s.now < target)
@@ -320,4 +336,73 @@ export function restoreLimits(s: State) {
     }
   }
   return s
+}
+
+export function adjust(p: Product, sets: number[]) {
+  if (!p.tags) return p
+  const [a, b, t] = p.tags
+  const bonus = effect(a, sets[a]) + (t >= 13 ? effect(t, sets[t]) : 0)
+  return {
+    ...p,
+    p: Math.min(1, p.p + effect(b, sets[b]) / 100),
+    m: 1 + (p.m - 1) * (1 + bonus / 100),
+  }
+}
+export function canPlace(s: State, p: Product, amount: number) {
+  const [lo, hi] = bounds(p, s.cash)
+  return (
+    !!p.tags &&
+    !s.recover &&
+    s.slots.includes(null) &&
+    Number.isSafeInteger(amount) &&
+    amount >= lo &&
+    amount <= hi
+  )
+}
+// A settlement while waiting for the server must not increase a percentage order.
+export function place(
+  s: State,
+  p: Product,
+  amount: number,
+  quotedCash = s.cash,
+) {
+  if (amount > s.cash || !canPlace({ ...s, cash: quotedCash }, p, amount))
+    return false
+  s.cash -= amount
+  s.slots[s.slots.indexOf(null)] = {
+    product: p,
+    amount,
+    end: s.now + p.time,
+    cut: 0,
+  }
+  // Only grant the incremental time discount on reaching a new set tier.
+  const current = counts(s)
+  for (const x of s.slots) {
+    if (!x?.product.tags) continue
+    const t = x.product.tags[2]
+    if (t >= 13) continue
+    const discount = effect(t, current[t])
+    const prev = x.discount ?? 0
+    if (discount > prev) {
+      x.end = s.now + ((x.end - s.now) * (100 - discount)) / (100 - prev)
+      x.discount = discount
+    }
+  }
+  return true
+}
+export function redeem(s: State, pos: number, slot: number) {
+  const t = tickets[s.wallet[pos]]
+  if (!t) return false
+  let used = false
+  s.slots.forEach((x, i) => {
+    if (x && (t.all || slot === i)) {
+      x.end = Math.max(s.now, x.end - t.minutes)
+      used = true
+    }
+  })
+  if (used) {
+    s.wallet.splice(pos, 1)
+    advance(s, 0)
+  }
+  return used
 }

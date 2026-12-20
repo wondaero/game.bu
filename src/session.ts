@@ -1,5 +1,13 @@
 import { config as c } from './config'
-import { advance, create, restoreLimits, type State, type Product } from './engine'
+import {
+  advance,
+  assets,
+  create,
+  restoreLimits,
+  type State,
+  type Product,
+} from './engine'
+import { rank } from './market'
 const key = 'pocket-v1'
 export function session() {
   let warning = ''
@@ -29,6 +37,12 @@ export function session() {
           Number.isFinite(s.last) &&
           s.next > s.now &&
           (!s.recover || s.recover > s.now) &&
+          (s.wallet === undefined ||
+            (Array.isArray(s.wallet) &&
+              s.wallet.length <= 10 &&
+              s.wallet.every(
+                (n) => Number.isInteger(n) && n >= 0 && n < 10,
+              ))) &&
           s.market.length === c.market.size &&
           s.market.every(product) &&
           s.slots.length &&
@@ -66,6 +80,12 @@ export function session() {
     stamp = performance.now(),
     visible = document.visibilityState === 'visible',
     saved = stamp
+  function migrate() {
+    state.shared = true
+    state.wallet ??= []
+    state.best = Math.max(state.best ?? 0, rank(assets(state)))
+  }
+  migrate()
   function save() {
     if (warning) return
     try {
@@ -119,6 +139,7 @@ export function session() {
     reset() {
       warning = ''
       state = create()
+      migrate()
       save()
     },
   }

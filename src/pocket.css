@@ -697,3 +697,95 @@ body:has(.overlay) {
   background: #e3efff;
   color: #22558d;
 }
+.hat {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: -32%;
+  font-size: clamp(22px, 5vw, 56px);
+}
+.perks,
+.places,
+.guide,
+.sets,
+.chips,
+.coupons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.perks,
+.places,
+.guide {
+  justify-content: space-between;
+}
+.perks {
+  margin: 14px 0;
+  font-size: 14px;
+}
+.perks button:last-child,
+.coupons button {
+  background: #ffe595;
+  border: var(--line);
+  padding: 7px 12px;
+  border-radius: 12px;
+}
+.chips b,
+.sets b {
+  border-radius: 8px;
+  padding: 6px;
+  font-size: 13px;
+}
+.kind0,
+.sets b {
+  background: #ffedaf;
+}
+.kind1 {
+  background: #d5f4e3;
+}
+.kind2 {
+  background: #e7e2ff;
+}
+.jewel {
+  background: #5c367a;
+  color: white;
+}
+.places {
+  margin: 15px 0 9px;
+  font-size: 14px;
+}
+.places span {
+  color: #864319;
+  font-weight: 700;
+}
+.guide {
+  border-bottom: 1px solid #ddd;
+  padding: 9px 0;
+  font-size: 14px;
+}
+.more,
+.coupons {
+  margin: 12px 0;
+}
+.more {
+  color: #6745a4;
+}
+.chips {
+  min-height: 34px;
+}
+.aura {
+  position: absolute;
+  right: 7%;
+  bottom: 5%;
+  display: flex;
+  gap: 4px;
+  max-width: 34%;
+  flex-wrap: wrap;
+  justify-content: center;
+  filter: drop-shadow(0 0 6px white);
+}
+.more summary {
+  cursor: pointer;
+  font-weight: 700;
+}

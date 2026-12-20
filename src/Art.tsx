@@ -147,7 +147,7 @@ export function Pixel({ n }: { n: number }) {
     </svg>
   )
 }
-export function Scene() {
+export function Scene({ rank = 0 }: { rank?: number }) {
   return (
     <div className="scene" aria-hidden="true">
       <svg viewBox="0 0 400 170" preserveAspectRatio="none" className="land">
@@ -169,6 +169,9 @@ export function Scene() {
         />
       </svg>
       <i className="pig">
+        <span className="hat">
+          {['', '🧢', '🎧', '🎓', '🎩', '💎', '👑', '🏰', '🚀', '🌟'][rank]}
+        </span>
         <Pixel n={7} />
       </i>
       <i className="floating">

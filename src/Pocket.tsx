@@ -4,19 +4,30 @@ import {
   advance,
   assets,
   buy,
-  goals,
+  adjust,
+  canPlace,
   grant,
-  invest,
-  level,
-  locked,
+  place,
+  redeem,
   price,
-  refresh,
   remainingCut,
   updateBoard,
   hit,
   stats,
   type Product,
 } from './engine'
+import { useExchange } from './useExchange'
+import { Guide, Wallet, Coupons } from './Exchange'
+import {
+  badges,
+  bounds,
+  counts,
+  rank,
+  ranks,
+  penalty,
+  quote,
+  type Offer,
+} from './market'
 import { session } from './session'
 import { Pixel, Scene } from './Art'
 const money = (v: number) => v.toLocaleString('ko-KR') + '원'
@@ -29,7 +40,14 @@ function time(v: number) {
   )
 }
 const pct = (n: number) => +(100 * n).toFixed(2) + '%'
-const family = (p: Product) => c.families[p.family][0] + ' Lv.' + p.level
+const condition = (p: Product) =>
+  p.ratio
+    ? '현금의 ' + p.ratio + '%'
+    : p.max
+      ? p.min === 1
+        ? money(p.max) + ' 이하'
+        : p.min.toLocaleString() + '~' + money(p.max)
+      : money(p.min) + ' 이상'
 const paths = {
   history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -60,8 +78,8 @@ function Details({ p }: { p: Product }) {
   return (
     <>
       <div className="line">
-        <span>최소 투자금</span>
-        <strong>{money(p.min)}</strong>
+        <span>투자 조건</span>
+        <strong>{condition(p)}</strong>
       </div>
       <div className="line">
         <span>성공 확률</span>
@@ -76,7 +94,7 @@ function Details({ p }: { p: Product }) {
 }
 export default function Pocket() {
   const [, render] = useReducer((x) => x + 1, 0)
-  const [panel, open] = useState<string | Product>('')
+  const [panel, open] = useState<string | Offer>('')
   const [amount, set] = useState('')
   const [seen, read] = useState(game.state.history[0]?.id ?? 0)
   const s = game.state
@@ -92,39 +110,51 @@ export default function Pocket() {
     }
   }
   const results = s.history.filter((x) => x.id > seen)
-  const p = typeof panel === 'object' ? panel : null
+
   const active = s.slots.filter(Boolean).length
   const [slot, setSlot] = useState(0)
-  const close = () => open('')
+  const exchange = useExchange()
+  const close = () => {
+    if (!exchange.busy) open('')
+  }
   useEffect(() => game.listen(render), [])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape') close()
+      if (e.key === 'Escape' && !exchange.busy) open('')
     }
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
-  }, [])
+  }, [exchange.busy])
   function act(fn: () => void) {
     game.sync()
     fn()
     game.save()
     render()
   }
-  const unavailable =
-    p &&
-    (!s.market.includes(p)
-      ? '교체된 상품입니다'
-      : locked(s, p)
-        ? '총자산 ' + money(p.min) + '부터 가능'
+
+  const r = rank(assets(s))
+  const sets = counts(s)
+  const listings = exchange.items
+    .filter((x) => !x.joined)
+    .map((x) => ({ ...x, ...quote(x, r) }))
+  const p =
+    typeof panel === 'object'
+      ? (listings.find((v) => v.key === panel.key) ?? panel)
+      : null
+  const value = p?.ratio ? bounds(p, s.cash)[0] : +amount
+  const unavailable = !p
+    ? ''
+    : exchange.busy
+      ? '참여 중…'
+      : !listings.some((x) => x.key === p.key)
+        ? '마감된 상품입니다'
         : active === s.slots.length
           ? '빈 슬롯이 없습니다'
           : s.recover
             ? '복구 대기 중'
-            : !Number.isSafeInteger(+amount) ||
-                +amount < p.min ||
-                +amount > s.cash
+            : !canPlace(s, p, value)
               ? '투자 금액을 확인하세요'
-              : '')
+              : ''
   return (
     <main>
       <header>
@@ -133,7 +163,7 @@ export default function Pocket() {
           머니포켓
         </button>
         <nav>
-          <button onClick={() => open('계열 도감')}>
+          <button onClick={() => open('뱃지 도감')}>
             <Icon name="book" />
             도감
           </button>
@@ -144,12 +174,36 @@ export default function Pocket() {
         </nav>
       </header>
       {game.warning && <aside>{game.warning}</aside>}
-      <section className="hero">
-        <Scene />
+      <section
+        className="hero"
+        style={{
+          background: [
+            '#a6e2ff',
+            '#b9f6da',
+            '#c2edff',
+            '#d7dbff',
+            '#fed6b0',
+            '#ffd5ea',
+            '#e0caff',
+            '#fae393',
+            '#ffbe95',
+            '#ffdc60',
+          ][r],
+        }}
+      >
+        <Scene rank={r} />
+        {sets.some((n) => n >= 2) && (
+          <div className="aura">
+            {sets.map((n, i) =>
+              n >= 2 ? <span key={i}>{badges[i].split(' ')[0]}</span> : null,
+            )}
+          </div>
+        )}
+
         <div className="balance">
           <div className="caption">
             <Pixel n={6} />
-            보유 현금
+            {ranks[r]} · 보유 현금
           </div>
           <h1>{money(s.cash)}</h1>
           <div className="summary">
@@ -162,6 +216,26 @@ export default function Pocket() {
           </div>
         </div>
       </section>
+      <div className="perks">
+        <button onClick={() => open('뱃지 도감')}>
+          ★ {ranks[r]} · 위험 투자 −{penalty(r)}%p
+        </button>
+        <button onClick={() => open('시간 쿠폰')}>
+          🎟 쿠폰 {s.wallet.length}/10
+        </button>
+      </div>
+      {sets.some((n) => n >= 2) && (
+        <div className="sets">
+          세트 발동{' '}
+          {sets.map((n, i) =>
+            n >= 2 ? (
+              <b key={i}>
+                {badges[i]} ×{n}
+              </b>
+            ) : null,
+          )}
+        </div>
+      )}
       {s.recover > 0 && (
         <aside>
           파산 · 화면을 켜 두면 {time(s.recover - s.now)} 후 {money(c.initial)}{' '}
@@ -201,11 +275,13 @@ export default function Pocket() {
                   }}
                 >
                   투자 상세 ·{' '}
-                  {remainingCut(s, x) > 0
-                    ? <TimeLabel />
-                    : x.product.limit
-                      ? '시간 조작 종료'
-                      : '시간 조작 불가'}
+                  {remainingCut(s, x) > 0 ? (
+                    <TimeLabel />
+                  ) : x.product.limit ? (
+                    '시간 조작 종료'
+                  ) : (
+                    '시간 조작 불가'
+                  )}
                 </button>
               </article>
             ) : (
@@ -227,43 +303,54 @@ export default function Pocket() {
       <section id="market">
         <h2>
           <Icon name="market" />
-          투자 시장 <small>{s.market.length}</small>
+          투자 시장 <small>{listings.length}</small>
           <span className="timer">
             <Icon name="clock" />
-            {time(s.next - s.now)} 후 교체
+            {exchange.expires
+              ? time(exchange.remaining ?? 0) + ' 후 교체'
+              : '연결 중'}
           </span>
         </h2>
+        {exchange.local && <aside>개인 시장 · 공유 서버 미연결</aside>}
+        {exchange.error && !panel && <aside>{exchange.error}</aside>}
+        {exchange.expires > 0 && !listings.length && (
+          <p>모두 참여했습니다. 다음 교체를 기다려 주세요.</p>
+        )}
         <div className="grid">
-          {s.market.map((item) => {
-            const lock = locked(s, item)
+          {listings.map((item) => {
+            const lock = bounds(item, s.cash)[0] > s.cash
             return (
               <button
                 className="card"
-                key={item.id}
+                key={item.key}
                 onClick={() => {
-                  set(String(item.min))
+                  exchange.clear()
+                  set(String(bounds(item, s.cash)[0]))
                   open(item)
                 }}
               >
-                <div className="product">
-                  <i className={'tile t' + item.family}>
-                    <Pixel n={item.family} />
-                  </i>
-                  <div>
-                    <small>{family(item)}</small>
-                    <h3>{item.name}</h3>
-                  </div>
+                <div className="chips">
+                  {item.tags.map((i) => (
+                    <b
+                      key={i}
+                      className={
+                        'kind' + Math.floor(i / 5) + (i === 4 ? ' jewel' : '')
+                      }
+                    >
+                      {badges[i]}
+                    </b>
+                  ))}
                 </div>
-                <div className="tags">
-                  <span className={item.limit ? 'boost' : 'risk'}>
-                    {item.limit ? '시간 조작 가능' : '시간 조작 불가'}
-                  </span>
-                  <span className={item.f === 1 ? 'safe' : 'risk'}>
-                    {item.f === 1 ? '원금 보장' : '공격형'}
-                  </span>
+                <div className="places">
+                  <strong>{time(item.time)}</strong>
                   <span>
-                    <Icon name="clock" />
-                    {time(item.time)}
+                    {item.capacity
+                      ? item.taken +
+                        '/' +
+                        item.capacity +
+                        '명 · 잔여 ' +
+                        (item.capacity - item.taken)
+                      : '인원 무제한'}
                   </span>
                 </div>
                 <Details p={item} />
@@ -271,7 +358,7 @@ export default function Pocket() {
                   {lock ? (
                     <>
                       <Icon name="lock" />
-                      다음 단계
+                      현금 부족
                     </>
                   ) : (
                     '투자하기'
@@ -301,15 +388,32 @@ export default function Pocket() {
             {p && (
               <>
                 <p>
-                  {family(p)} · {time(p.time)} ·{' '}
-                  {p.limit ? '최대 ' + pct(p.limit) + ' 단축' : '시간 조작 불가'}
+                  {p.capacity ? p.capacity + '명 한정' : '인원 무제한'} ·{' '}
+                  {time(p.time)} ·{' '}
+                  {p.limit
+                    ? '최대 ' + pct(p.limit) + ' 단축'
+                    : '시간 조작 불가'}
                 </p>
                 <Details p={p} />
+                {exchange.error && <aside>{exchange.error}</aside>}
+                <details className="more">
+                  <summary>뱃지별 세트 효과 보기</summary>
+                  <Guide s={s} />
+                </details>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
-                    act(() => {
-                      if (invest(s, p.id, +amount)) {
+                    game.sync()
+                    if (
+                      unavailable ||
+                      !canPlace(s, p, value) ||
+                      r !== rank(assets(s))
+                    )
+                      return
+                    const quotedCash = s.cash
+                    void exchange.join(p.key, () => {
+                      if (place(s, p, value, quotedCash)) {
+                        game.save()
                         close()
                         window.scrollTo(0, 0)
                       }
@@ -323,15 +427,19 @@ export default function Pocket() {
                     <input
                       id="amount"
                       inputMode="numeric"
-                      value={amount}
+                      readOnly={!!p.ratio}
+                      value={p.ratio ? value : amount}
                       onChange={(e) => set(e.target.value.replace(/\D/g, ''))}
                     />
-                    <button type="button" onClick={() => set(String(s.cash))}>
-                      전액
+                    <button
+                      type="button"
+                      onClick={() => set(String(bounds(p, s.cash)[1]))}
+                    >
+                      최대
                     </button>
                   </div>
                   <button className="yellow" disabled={!!unavailable}>
-                    {unavailable || money(+amount) + ' 투자하기'}
+                    {unavailable || money(value) + ' 투자하기'}
                   </button>
                 </form>
               </>
@@ -340,7 +448,7 @@ export default function Pocket() {
               <>
                 <p>
                   동시에 투자할 수 있는 슬롯이 하나 늘어납니다. 구매 후 총자산이
-                  최소 투자금보다 적으면 파산합니다.
+                  투자 조건보다 적으면 파산합니다.
                 </p>
                 <button
                   className="yellow"
@@ -357,31 +465,8 @@ export default function Pocket() {
                 </button>
               </>
             )}
-            {panel === '계열 도감' && (
-              <>
-                <p>
-                  완료한 투자만 누적됩니다. 최고 레벨에 도달하면 마스터 칭호를
-                  얻습니다. 해금한 상품은 시장 교체 시 등장합니다.
-                </p>
-                {c.families.map(([name], i) => {
-                  const lv = level(s, i),
-                    j = lv - 1
-                  return (
-                    <p className="line" key={name}>
-                      <b>
-                        {name} Lv.{lv}
-                      </b>
-                      {lv > goals().length
-                        ? name + ' 마스터'
-                        : s.xp[i][j] +
-                          ' / ' +
-                          goals()[j] +
-                          (c.levels.byCount ? '회' : '원')}
-                    </p>
-                  )
-                })}
-              </>
-            )}
+            {panel === '뱃지 도감' && <Guide s={s} />}
+            {panel === '시간 쿠폰' && <Wallet s={s} save={game.save} />}
             {panel === '투자 기록' &&
               (s.history.length ? (
                 s.history.map((x) => (
@@ -403,9 +488,6 @@ export default function Pocket() {
                       +{time(v)}
                     </button>
                   ))}
-                  <button onClick={() => act(() => refresh(s))}>
-                    시장 교체
-                  </button>
                   <button onClick={() => act(() => grant(s))}>
                     +{money(c.grant)}
                   </button>
@@ -427,7 +509,7 @@ export default function Pocket() {
                   </button>
                 </div>
                 <p>상품 · 시간당 기대 수익 / 성장률 g</p>
-                {s.market.map((v) => (
+                {listings.map((v) => (
                   <div key={v.id} className="line">
                     {v.name}
                     <b>
@@ -506,13 +588,8 @@ function Rush({ index, close }: { index: number; close: () => void }) {
   return (
     <>
       <div className="product">
-        <i className={'tile t' + p.family}>
-          <Pixel n={p.family} />
-        </i>
         <div>
-          <small>
-            {family(p)} · {money(x.amount)}
-          </small>
+          <small>{money(x.amount)}</small>
           <h3>{p.name}</h3>
         </div>
       </div>
@@ -523,7 +600,17 @@ function Rush({ index, close }: { index: number; close: () => void }) {
       <progress max={p.time} value={Math.max(0, p.time - x.end + s.now)} />
       {!playing ? (
         <>
-          <Details p={p} />
+          <Details p={adjust(p, counts(s))} />
+          <Coupons
+            s={s}
+            onTicket={(pos) => {
+              game.sync()
+              if (s.slots[index] === x && redeem(s, pos, index)) {
+                game.save()
+                draw()
+              }
+            }}
+          />
           <p>
             {available
               ? '같은 색 두 버튼 중 −를 누르세요. +는 직접 줄인 시간을 되돌립니다. 마지막 ' +
