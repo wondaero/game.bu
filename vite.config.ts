@@ -1,8 +1,16 @@
+import { spawnSync } from 'node:child_process'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { marketServer } from './server.ts'
 
+const revision =
+  process.env.WORKERS_CI_COMMIT_SHA ||
+  process.env.CF_PAGES_COMMIT_SHA ||
+  spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout?.trim()
+const buildId = revision?.match(/^[a-f0-9]{7}/i)?.[0] ?? 'local'
+
 export default defineConfig({
+  define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId) },
   server: {
     fs: {
       deny: [

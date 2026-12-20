@@ -369,7 +369,11 @@ export default function Pocket() {
           })}
         </div>
       </section>
-      <footer>화면이 보이는 동안에만 시간이 흐릅니다.</footer>
+      <footer>
+        화면이 보이는 동안에만 시간이 흐릅니다.
+        <br />
+        <small>빌드 {import.meta.env.VITE_BUILD_ID}</small>
+      </footer>
       {panel && (
         <div className="overlay" onClick={close}>
           <div
