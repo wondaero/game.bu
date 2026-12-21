@@ -8,14 +8,22 @@ const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
   '.js': 'text/javascript',
+  '.png': 'image/png',
   '.svg': 'image/svg+xml',
 }
 createServer((req, res) =>
   market(req, res, async () => {
     const path = req.url.split('?')[0]
-    const file = path === '/' ? '/index.html' : path
+    const file =
+      path === '/'
+        ? '/index.html'
+        : path === '/city/'
+          ? '/city/index.html'
+          : path
     if (
-      !/^\/(index\.html|favicon\.svg|assets\/[\w.-]+\.(css|js|svg))$/.test(file)
+      !/^\/(index\.html|favicon\.svg|city\/[a-z]+\.(html|js|css|png)|assets\/[\w.-]+\.(css|js|svg))$/.test(
+        file,
+      )
     ) {
       res.writeHead(404).end()
       return
