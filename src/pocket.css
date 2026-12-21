@@ -808,19 +808,45 @@ body:has(.night-clock) {
   user-select: none;
   touch-action: none;
 }
-.night-clock span, .night-clock time, .night-clock small {
+.night-clock span,
+.night-clock time,
+.night-clock small {
   display: block;
 }
 .night-clock time {
   font-size: min(20vw, 24vh, 120px);
-  letter-spacing: -.05em;
+  letter-spacing: -0.05em;
   color: #737373;
 }
 .night-clock small {
   margin-top: 5vh;
 }
-.night-clock .tap-hint { display: none }
+.night-clock .tap-hint {
+  display: none;
+}
 @media (pointer: coarse) {
-  .night-clock .tap-hint { display: block }
-  .night-clock .click-hint { display: none }
+  .night-clock .tap-hint {
+    display: block;
+  }
+  .night-clock .click-hint {
+    display: none;
+  }
+}
+.account button {
+  width: 100%;
+  padding: 11px;
+  margin-bottom: 8px;
+  border: var(--line);
+  border-radius: 12px;
+}
+.account button:first-of-type {
+  background: var(--yellow);
+}
+@media (max-width: 380px) {
+  header nav {
+    gap: 6px;
+  }
+  header nav button svg {
+    display: none;
+  }
 }

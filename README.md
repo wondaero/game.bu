@@ -41,3 +41,13 @@ Cloudflare Workers 프로젝트 `game-bu`는 GitHub의 `main` 브랜치에 연�
 ```sh
 npx wrangler deploy --name game-bu --assets=./dist --compatibility-date=2025-12-01
 ```
+
+## Supabase 계정과 개인 백업
+
+1. Supabase SQL Editor에서 [백업 테이블 SQL](supabase/migrations/001_pocket_backups.sql)을 실행합니다. 본인 계정만 읽고 저장할 수 있습니다. 백업은 클라이언트에서 입력하므로 경쟁 랭킹과 지급 검증에 사용하지 않습니다.
+2. Authentication 설정에서 Anonymous Sign-Ins 및 Manual Linking을 켭니다. 게스트 로그인 남용 방지를 위해 공개 출시 전에 CAPTCHA와 요청 제한도 구성합니다.
+3. Kakao와 Google 개발자 콘솔에 각각 Supabase가 표시하는 callback URL을 등록합니다. Supabase Authentication의 각 공급자 설정에 앱 ID와 시크릿을 입력합니다. 카카오는 REST API 키를 ID로 쓰고 이메일 동의 항목도 확인하세요.
+4. URL Configuration의 Site URL과 Redirect URLs에 실제 게임 주소를 등록합니다. 개발 환경은 사용하는 localhost 주소도 Redirect URLs에 추가합니다.
+5. .env.example의 두 공개 값은 로컬에서는 .env.local, Cloudflare에서는 Workers Builds의 빌드 변수로 설정하고 다시 빌드합니다. 관리자 키나 OAuth 시크릿은 VITE_ 변수에 넣지 마세요. 미설정 시 계정 메뉴를 숨깁니다.
+
+계정 메뉴에서 게스트 계정을 만든 뒤 현재 게임을 백업합니다. 소셜 계정을 연결하면 같은 사용자 ID로 유지됩니다. 기존 소셜 계정으로 로그인할 때는 해당 계정의 백업을 먼저 확인하세요. 로그인과 로그아웃은 기기의 게임 진행을 변경하지 않습니다. 복원하면 기기의 리스트형 게임이 교체됩니다. 다른 기기가 백업을 갱신했으면 계정 메뉴를 다시 열어 확인하세요.

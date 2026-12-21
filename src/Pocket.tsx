@@ -1,3 +1,4 @@
+import { Account } from './Account'
 import { useEffect, useRef, useReducer, useState } from 'react'
 import { config as c } from './config'
 import {
@@ -74,6 +75,9 @@ function Icon({ name }: { name: keyof typeof paths }) {
   )
 }
 const game = session()
+const configured =
+  import.meta.env.VITE_SUPABASE_URL &&
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 function Details({ p }: { p: Product }) {
   return (
     <>
@@ -165,6 +169,7 @@ export default function Pocket() {
           머니포켓
         </button>
         <nav>
+          {configured && <button onClick={() => open('계정')}>계정</button>}
           <button onClick={() => open('뱃지 도감')}>
             <Icon name="book" />
             도감
@@ -391,6 +396,15 @@ export default function Pocket() {
                 ✕
               </button>
             </h2>
+            {panel === '계정' && (
+              <Account
+                game={game}
+                restored={() => {
+                  read(game.state.history[0]?.id ?? 0)
+                  close()
+                }}
+              />
+            )}
             {panel === '투자 상세' && <Rush index={slot} close={close} />}
             {p && (
               <>
@@ -748,7 +762,8 @@ function NightClock({ close }: { close: () => void }) {
     let lock: WakeLockSentinel | undefined
     let disposed = false
     async function keepAwake() {
-      if (document.hidden || !navigator.wakeLock || (lock && !lock.released)) return
+      if (document.hidden || !navigator.wakeLock || (lock && !lock.released))
+        return
       try {
         const next = await navigator.wakeLock.request('screen')
         if (disposed) await next.release()
@@ -767,24 +782,42 @@ function NightClock({ close }: { close: () => void }) {
     }
   }, [])
   const s = game.state
-  const ends = s.slots.flatMap(x => x ? [x.end] : [])
+  const ends = s.slots.flatMap((x) => (x ? [x.end] : []))
   return (
     <button
       className="night-clock"
       aria-label="절전 모드 해제"
       onDoubleClick={close}
-      onClick={e => {
-        if (e.detail === 0 || (tap.current !== null && e.timeStamp - tap.current < 400)) close()
+      onClick={(e) => {
+        if (
+          e.detail === 0 ||
+          (tap.current !== null && e.timeStamp - tap.current < 400)
+        )
+          close()
         tap.current = e.timeStamp
       }}
     >
-      <span style={{transform: 'translateY(' + ((now.getMinutes() % 5) - 2) * 2 + 'vh)'}}>
+      <span
+        style={{
+          transform: 'translateY(' + ((now.getMinutes() % 5) - 2) * 2 + 'vh)',
+        }}
+      >
         <time>{now.toTimeString().slice(0, 5)}</time>
-        {now.toLocaleDateString('ko-KR', {month:'long', day:'numeric', weekday:'long'})}
-        <p>{money(assets(s))} · 투자 {ends.length}/{s.slots.length}</p>
-        {ends.length > 0 && <p>다음 만기 {duration(Math.min(...ends) - s.now)}</p>}
+        {now.toLocaleDateString('ko-KR', {
+          month: 'long',
+          day: 'numeric',
+          weekday: 'long',
+        })}
+        <p>
+          {money(assets(s))} · 투자 {ends.length}/{s.slots.length}
+        </p>
+        {ends.length > 0 && (
+          <p>다음 만기 {duration(Math.min(...ends) - s.now)}</p>
+        )}
         <small className="tap-hint">화면을 두 번 탭하여 해제</small>
-        <small className="click-hint">화면을 더블클릭하거나 Esc를 눌러 해제</small>
+        <small className="click-hint">
+          화면을 더블클릭하거나 Esc를 눌러 해제
+        </small>
       </span>
     </button>
   )

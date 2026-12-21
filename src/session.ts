@@ -9,66 +9,61 @@ import {
 } from './engine'
 import { rank } from './market'
 const key = 'pocket-v1'
+function decode(raw: string) {
+  const s: State = JSON.parse(raw)
+  const nonnegative = (v: number) => Number.isFinite(v) && v >= 0
+  const product = (p: Product) =>
+    typeof p.name === 'string' &&
+    c.families[p.family] &&
+    [p.id, p.min, p.level, p.time, p.p, p.m, p.f].every(
+      (v) => Number.isFinite(v) && v > 0,
+    ) &&
+    nonnegative(p.limit)
+  if (
+    [s.now, s.cash, s.failures, s.recover, s.seed, s.serial, s.next].every(
+      nonnegative,
+    ) &&
+    Number.isFinite(s.last) &&
+    s.next > s.now &&
+    s.slots.length <= 32 &&
+    (!s.recover || s.recover > s.now) &&
+    (s.wallet === undefined ||
+      (Array.isArray(s.wallet) &&
+        s.wallet.length <= 10 &&
+        s.wallet.every((n) => Number.isInteger(n) && n >= 0 && n < 10))) &&
+    s.market.length === c.market.size &&
+    s.market.every(product) &&
+    s.slots.length &&
+    s.slots.every(
+      (x) =>
+        x === null ||
+        (product(x.product) &&
+          nonnegative(x.cut) &&
+          nonnegative(x.amount) &&
+          Number.isFinite(x.end) &&
+          x.end >= s.now),
+    ) &&
+    s.xp.length === c.families.length &&
+    s.xp.every(
+      (row) => row.length === c.levels.amounts.length && row.every(nonnegative),
+    ) &&
+    s.history.every(
+      (x) =>
+        typeof x.name === 'string' &&
+        nonnegative(x.amount) &&
+        nonnegative(x.paid),
+    )
+  )
+    return restoreLimits(s)
+  throw Error()
+}
 export function session() {
   let warning = ''
   function load() {
     try {
       const raw = localStorage.getItem(key)
       if (raw) {
-        const s: State = JSON.parse(raw)
-        const nonnegative = (v: number) => Number.isFinite(v) && v >= 0
-        const product = (p: Product) =>
-          typeof p.name === 'string' &&
-          c.families[p.family] &&
-          [p.id, p.min, p.level, p.time, p.p, p.m, p.f].every(
-            (v) => Number.isFinite(v) && v > 0,
-          ) &&
-          nonnegative(p.limit)
-        if (
-          [
-            s.now,
-            s.cash,
-            s.failures,
-            s.recover,
-            s.seed,
-            s.serial,
-            s.next,
-          ].every(nonnegative) &&
-          Number.isFinite(s.last) &&
-          s.next > s.now &&
-          (!s.recover || s.recover > s.now) &&
-          (s.wallet === undefined ||
-            (Array.isArray(s.wallet) &&
-              s.wallet.length <= 10 &&
-              s.wallet.every(
-                (n) => Number.isInteger(n) && n >= 0 && n < 10,
-              ))) &&
-          s.market.length === c.market.size &&
-          s.market.every(product) &&
-          s.slots.length &&
-          s.slots.every(
-            (x) =>
-              x === null ||
-              (product(x.product) &&
-                nonnegative(x.cut) &&
-                nonnegative(x.amount) &&
-                Number.isFinite(x.end) &&
-                x.end >= s.now),
-          ) &&
-          s.xp.length === c.families.length &&
-          s.xp.every(
-            (row) =>
-              row.length === c.levels.amounts.length && row.every(nonnegative),
-          ) &&
-          s.history.every(
-            (x) =>
-              typeof x.name === 'string' &&
-              nonnegative(x.amount) &&
-              nonnegative(x.paid),
-          )
-        )
-          return restoreLimits(s)
-        throw Error()
+        return decode(raw)
       }
     } catch {
       warning =
@@ -136,6 +131,15 @@ export function session() {
     sync,
     save,
     listen,
+    restore(raw: string) {
+      const next = decode(raw)
+      localStorage.setItem(key, raw)
+      state = next
+      warning = ''
+      stamp = performance.now()
+      migrate()
+      save()
+    },
     reset() {
       warning = ''
       state = create()
