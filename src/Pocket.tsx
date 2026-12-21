@@ -113,11 +113,12 @@ export default function Pocket() {
 
   const active = s.slots.filter(Boolean).length
   const [slot, setSlot] = useState(0)
-  const exchange = useExchange()
+  const night = panel === '절전 모드'
+  const exchange = useExchange(night)
   const close = () => {
     if (!exchange.busy) open('')
   }
-  useEffect(() => game.listen(render), [])
+  useEffect(() => game.listen(render, night ? 1000 : c.tickMs), [night])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (e.key === 'Escape' && !exchange.busy) open('')
@@ -125,6 +126,7 @@ export default function Pocket() {
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
   }, [exchange.busy])
+  if (night) return <NightClock close={close} />
   function act(fn: () => void) {
     game.sync()
     fn()
@@ -220,6 +222,7 @@ export default function Pocket() {
         <button onClick={() => open('뱃지 도감')}>
           ★ {ranks[r]} · 위험 투자 −{penalty(r)}%p
         </button>
+        <button onClick={() => open('절전 모드')}>☾ 절전</button>
         <button onClick={() => open('시간 쿠폰')}>
           🎟 쿠폰 {s.wallet.length}/10
         </button>
@@ -734,5 +737,55 @@ function TimeLabel() {
       </svg>{' '}
       시간 조작
     </span>
+  )
+}
+
+function NightClock({ close }: { close: () => void }) {
+  const tap = useRef<number | null>(null)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    let lock: WakeLockSentinel | undefined
+    let disposed = false
+    async function keepAwake() {
+      if (document.hidden || !navigator.wakeLock || (lock && !lock.released)) return
+      try {
+        const next = await navigator.wakeLock.request('screen')
+        if (disposed) await next.release()
+        else lock = next
+      } catch {
+        // The system can decline a wake lock in battery saver mode.
+      }
+    }
+    void keepAwake()
+    document.addEventListener('visibilitychange', keepAwake)
+    return () => {
+      disposed = true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', keepAwake)
+      void lock?.release()
+    }
+  }, [])
+  const s = game.state
+  const ends = s.slots.flatMap(x => x ? [x.end] : [])
+  return (
+    <button
+      className="night-clock"
+      aria-label="절전 모드 해제"
+      onDoubleClick={close}
+      onClick={e => {
+        if (e.detail === 0 || (tap.current !== null && e.timeStamp - tap.current < 400)) close()
+        tap.current = e.timeStamp
+      }}
+    >
+      <span style={{transform: 'translateY(' + ((now.getMinutes() % 5) - 2) * 2 + 'vh)'}}>
+        <time>{now.toTimeString().slice(0, 5)}</time>
+        {now.toLocaleDateString('ko-KR', {month:'long', day:'numeric', weekday:'long'})}
+        <p>{money(assets(s))} · 투자 {ends.length}/{s.slots.length}</p>
+        {ends.length > 0 && <p>다음 만기 {duration(Math.min(...ends) - s.now)}</p>}
+        <small className="tap-hint">화면을 두 번 탭하여 해제</small>
+        <small className="click-hint">화면을 더블클릭하거나 Esc를 눌러 해제</small>
+      </span>
+    </button>
   )
 }

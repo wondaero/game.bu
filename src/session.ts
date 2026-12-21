@@ -101,7 +101,7 @@ export function session() {
     stamp = now
     if (now - saved >= c.saveMs) save()
   }
-  function listen(render: () => void) {
+  function listen(render: () => void, interval = c.tickMs) {
     function visibility(on: boolean) {
       sync()
       visible = on
@@ -115,7 +115,7 @@ export function session() {
         sync()
         render()
       }
-    }, c.tickMs)
+    }, interval)
     document.addEventListener('visibilitychange', change)
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', change)

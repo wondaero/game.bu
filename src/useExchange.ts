@@ -6,7 +6,7 @@ type Listing = {
   expires: number
   local?: boolean
 }
-export function useExchange() {
+export function useExchange(paused = false) {
   const [data, update] = useState<Listing>({ items: [], expires: 0 })
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -50,6 +50,7 @@ export function useExchange() {
     return response.ok
   }
   useEffect(() => {
+    if (paused) return
     function poll() {
       if (!pending.current && document.visibilityState === 'visible')
         void request().catch(() => fail('시장 연결 지연 · 자동 재시도 중'))
@@ -61,7 +62,7 @@ export function useExchange() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', poll)
     }
-  }, [])
+  }, [paused])
   async function join(key: string, commit: () => void) {
     if (pending.current) return
     pending.current = true
