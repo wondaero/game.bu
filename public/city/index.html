@@ -43,14 +43,6 @@
                   stroke-width="3"
                 />
               </g>
-              <g id="taxi" stroke="#352842" stroke-width="1.7">
-                <ellipse rx="19" ry="6" fill="#54496188" />
-                <path d="M-17 0v-9l6 -2 5 -8h13l5 9 6 2v8z" fill="#ffbc20" />
-                <path d="M-8 -10l4 -7H5l4 7z" fill="#93d8ed" />
-                <circle cx="-10" r="4" />
-                <circle cx="11" r="4" />
-                <path d="M15 -6v3" stroke="white" stroke-width="4" />
-              </g>
             </defs>
             <path
               d="M0 375L300 225 600 375 300 525Z"
@@ -76,22 +68,6 @@
                 <use href="#road" y="200" />
               </g>
             </g>
-            <g>
-              <animateMotion
-                path="M110 395l280 -140"
-                dur="14s"
-                repeatCount="indefinite"
-              />
-              <use href="#taxi" />
-            </g>
-            <g>
-              <animateMotion
-                path="M485 393l-273 -137"
-                dur="11s"
-                repeatCount="indefinite"
-              />
-              <use href="#taxi" transform="scale(-1 1)" />
-            </g>
           </svg>
           <div id="lots"></div>
         </div>
@@ -111,6 +87,7 @@
       <dialog>
         <h2>포켓만 개발 안내</h2>
         <p>
+          두 손가락으로 확대·축소하고 한 손가락으로 지도를 이동하세요.
           빈 땅의 ＋를 눌러 건물을 골라보세요. 공사가 끝나면 건물을 눌러 원금과
           수익을 정산합니다. 실패하면 원금의 70%를 돌려받아요.
         </p>

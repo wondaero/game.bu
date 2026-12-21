@@ -313,7 +313,7 @@ let zoom = 1,
   dx = 0,
   dy = 0,
   moved = false,
-  drag
+  gesture
 const scene = $('scene')
 function position() {
   const w = scene.clientWidth,
@@ -339,24 +339,59 @@ $('minus').onclick = () => {
   zoom = Math.max(0.75, zoom - 0.25)
   position()
 }
-scene.onpointerdown = (e) => {
-  moved = false
-  drag = [e.clientX, e.clientY, dx, dy]
-}
-scene.onpointermove = (e) => {
-  if (!drag) return
-  const x = e.clientX - drag[0],
-    y = e.clientY - drag[1]
-  if (Math.hypot(x, y) > 6) moved = true
-  if (moved) {
-    scene.setPointerCapture(e.pointerId)
-    dx = drag[2] + x
-    dy = drag[3] + y
-    position()
+const pointers = new Map()
+function measure() {
+  const [a, b = a] = pointers.values()
+  return {
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+    distance: Math.max(
+      1,
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    ),
   }
 }
-scene.onpointerup = scene.onpointercancel = () => {
-  drag = null
+function beginGesture() {
+  const rect = $('world').getBoundingClientRect()
+  gesture = {
+    ...measure(),
+    zoom,
+    dx,
+    dy,
+    cx: rect.left + rect.width / 2,
+    cy: rect.top + rect.height / 2,
+  }
+}
+scene.onpointerdown = (e) => {
+  if (e.button !== 0 || pointers.size >= 2) return
+  pointers.set(e.pointerId, e)
+  moved = pointers.size === 2
+  if (moved) {
+    for (const id of pointers.keys()) scene.setPointerCapture(id)
+  } else e.target.setPointerCapture(e.pointerId)
+  beginGesture()
+}
+scene.onpointermove = (e) => {
+  if (!pointers.has(e.pointerId)) return
+  pointers.set(e.pointerId, e)
+  const point = measure()
+  const x = point.x - gesture.x,
+    y = point.y - gesture.y
+  if (!moved && Math.hypot(x, y) <= 6) return
+  moved = true
+  scene.setPointerCapture(e.pointerId)
+  // Keep the map point under the midpoint of the fingers.
+  zoom = Math.max(
+    0.75,
+    Math.min(2, (gesture.zoom * point.distance) / gesture.distance),
+  )
+  const offset = 1 - zoom / gesture.zoom
+  dx = gesture.dx + x + (gesture.x - gesture.cx) * offset
+  dy = gesture.dy + y + (gesture.y - gesture.cy) * offset
+  position()
+}
+scene.onpointerup = scene.onpointercancel = (e) => {
+  if (pointers.delete(e.pointerId) && pointers.size) beginGesture()
 }
 window.addEventListener('resize', position)
 position()
