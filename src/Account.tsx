@@ -61,7 +61,10 @@ export function Account({
   }
   async function oauth(provider: 'google' | 'kakao') {
     if (!client) return
-    const options = { redirectTo: location.origin + '/' }
+    const options = {
+      redirectTo: location.origin + '/',
+      scopes: provider === 'kakao' ? 'profile_nickname' : undefined,
+    }
     const result = user?.is_anonymous
       ? await client.auth.linkIdentity({ provider, options })
       : await client.auth.signInWithOAuth({ provider, options })
