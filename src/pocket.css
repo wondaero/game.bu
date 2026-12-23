@@ -850,3 +850,12 @@ body:has(.night-clock) {
     display: none;
   }
 }
+
+@media (max-width: 540px) {
+  header {
+    height: auto;
+    flex-direction: column;
+    padding: 12px 0 16px;
+    gap: 12px;
+  }
+}

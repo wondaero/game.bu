@@ -166,7 +166,7 @@ export default function Pocket() {
       <header>
         <button className="brand" onClick={secret}>
           <Pixel n={6} />
-          머니포켓
+          부: 100원으로 어디까지?
         </button>
         <nav>
           {configured && <button onClick={() => open('계정')}>계정</button>}
