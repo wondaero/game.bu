@@ -29,7 +29,7 @@ import {
   quote,
   type Offer,
 } from './market'
-import { session } from './session'
+import { game, owner, syncStatus, hasConflict } from './cloud'
 import { Pixel, Scene } from './Art'
 const money = (v: number) => v.toLocaleString('ko-KR') + '원'
 function time(v: number) {
@@ -74,7 +74,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
     </svg>
   )
 }
-const game = session()
+
 const configured =
   import.meta.env.VITE_SUPABASE_URL &&
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -104,6 +104,7 @@ export default function Pocket() {
   const s = game.state
   const taps = useRef({ at: 0, count: 0 })
   function secret() {
+    if (owner) return
     const now = performance.now()
     const t = taps.current
     t.count = now - t.at > c.tapGap ? 1 : t.count + 1
@@ -130,6 +131,18 @@ export default function Pocket() {
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
   }, [exchange.busy])
+  if (hasConflict())
+    return (
+      <main>
+        <aside>
+          다른 기기에서 저장한 기록이 있습니다. 이 기기의 변경 사항은 서버에
+          반영되지 않았습니다.
+        </aside>
+        <button onClick={() => location.reload()}>
+          서버 기록 다시 불러오기
+        </button>
+      </main>
+    )
   if (night) return <NightClock close={close} />
   function act(fn: () => void) {
     game.sync()
@@ -319,7 +332,15 @@ export default function Pocket() {
               : '연결 중'}
           </span>
         </h2>
-        {exchange.local && <aside>개인 시장 · 공유 서버 미연결</aside>}
+        {exchange.local && (
+          <aside>개인 시장 · 로그인하면 공유 시장에 참여할 수 있습니다.</aside>
+        )}
+        {owner && (
+          <div className="line">
+            <strong>공유 시장</strong>
+            <span>{syncStatus() || '계정 동기화됨'}</span>
+          </div>
+        )}
         {exchange.error && !panel && <aside>{exchange.error}</aside>}
         {exchange.expires > 0 && !listings.length && (
           <p>모두 참여했습니다. 다음 교체를 기다려 주세요.</p>
@@ -396,15 +417,7 @@ export default function Pocket() {
                 ✕
               </button>
             </h2>
-            {panel === '계정' && (
-              <Account
-                game={game}
-                restored={() => {
-                  read(game.state.history[0]?.id ?? 0)
-                  close()
-                }}
-              />
-            )}
+            {panel === '계정' && <Account />}
             {panel === '투자 상세' && <Rush index={slot} close={close} />}
             {p && (
               <>
@@ -432,13 +445,24 @@ export default function Pocket() {
                     )
                       return
                     const quotedCash = s.cash
-                    void exchange.join(p.key, () => {
-                      if (place(s, p, value, quotedCash)) {
-                        game.save()
-                        close()
-                        window.scrollTo(0, 0)
-                      }
-                    })
+                    void exchange
+                      .join(
+                        p.key,
+                        () => {
+                          if (place(s, p, value, quotedCash)) {
+                            game.save()
+                            close()
+                            window.scrollTo(0, 0)
+                          }
+                        },
+                        (next) => place(next, p, value, quotedCash),
+                      )
+                      .then((ok) => {
+                        if (ok) {
+                          close()
+                          window.scrollTo(0, 0)
+                        }
+                      })
                   }}
                 >
                   <label htmlFor="amount">

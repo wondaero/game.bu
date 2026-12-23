@@ -1,0 +1,138 @@
+import { createClient } from '@supabase/supabase-js'
+import { session } from './session'
+import type { State } from './engine'
+
+const url = import.meta.env.VITE_SUPABASE_URL
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const client =
+  url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null
+export const game = session()
+export let owner = ''
+let revision = ''
+let status = ''
+let tail = Promise.resolve()
+let journal = ''
+let conflict = false
+let dirty = ''
+export const hasConflict = () => conflict
+export const syncStatus = () => status
+
+function enqueue<T>(job: () => Promise<T>) {
+  const result = tail.then(job)
+  tail = result.then(
+    () => {},
+    () => {},
+  )
+  return result
+}
+export async function flush() {
+  await tail
+  return !conflict && !dirty
+}
+function upload() {
+  return enqueue(async () => {
+    if (!client || conflict) return
+    const raw = dirty
+    if (!raw) return
+    status = '저장 중…'
+    try {
+      const { data, error } = await client
+        .from('pocket_backups')
+        .update({ snapshot: JSON.parse(raw).snapshot })
+        .eq('owner', owner)
+        .eq('revision', revision)
+        .select('revision')
+        .maybeSingle()
+      if (error) throw error
+      if (!data) {
+        conflict = true
+        status = '다른 기기에서 저장했습니다. 서버 기록을 다시 불러오세요.'
+        return
+      }
+      revision = data.revision
+      const current = dirty
+      dirty =
+        current === raw
+          ? ''
+          : JSON.stringify({ revision, snapshot: JSON.parse(current).snapshot })
+      if (localStorage.getItem(journal) === current) {
+        if (dirty) localStorage.setItem(journal, dirty)
+        else localStorage.removeItem(journal)
+      }
+      status = '자동 저장됨'
+    } catch {
+      status = '저장 지연 · 재시도 중'
+    }
+  })
+}
+export function joinCloud(ticket: string, snapshot: State) {
+  return enqueue(async () => {
+    if (!client || conflict || dirty) throw Error()
+    const { data, error } = await client
+      .rpc('pocket_market', { ticket, expected: revision, progress: snapshot })
+      .abortSignal(AbortSignal.timeout(12000))
+    if (error || !data?.revision) {
+      if (error?.message === 'stale') conflict = true
+      if (error?.message === 'closed' || error?.code === '23505')
+        throw Error('closed')
+      throw Error()
+    }
+    revision = data.revision
+    status = '자동 저장됨'
+    return data
+  })
+}
+
+export async function startCloud() {
+  if (!client) return
+  const { data, error } = await client.auth.getSession()
+  if (error) throw error
+  owner = data.session?.user.id ?? ''
+  client.auth.onAuthStateChange((event, s) => {
+    if (event !== 'INITIAL_SESSION' && (s?.user.id ?? '') !== owner)
+      location.reload()
+  })
+  if (!owner) return
+  const table = client.from('pocket_backups')
+  const result = await table
+    .select('snapshot,revision')
+    .eq('owner', owner)
+    .maybeSingle()
+  if (result.error) throw result.error
+  let row = result.data
+  if (!row) {
+    if (game.warning) throw Error()
+    const created = await table
+      .insert({ snapshot: game.state })
+      .select('snapshot,revision')
+      .single()
+    if (created.error) throw created.error
+    row = created.data
+  }
+  revision = row.revision
+  journal = 'pocket-pending-' + owner
+  const pending = JSON.parse(localStorage.getItem(journal) ?? 'null')
+  if (pending && pending.revision !== revision) {
+    // Keep interrupted writes for recovery, never overwrite a newer server version.
+    localStorage.setItem(journal + '-' + Date.now(), JSON.stringify(pending))
+    localStorage.removeItem(journal)
+    status = '서버 기록을 불러왔습니다. 충돌한 사본은 이 기기에 보관했습니다.'
+  }
+  game.activate(
+    owner,
+    JSON.stringify(
+      pending?.revision === revision ? pending.snapshot : row.snapshot,
+    ),
+    () => {
+      if (conflict) return
+      dirty = JSON.stringify({ revision, snapshot: game.state })
+      localStorage.setItem(journal, dirty)
+      void upload()
+    },
+  )
+  if (pending?.revision === revision) {
+    dirty = JSON.stringify(pending)
+    void upload()
+  }
+  window.setInterval(() => void upload(), 10000)
+}

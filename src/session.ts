@@ -8,7 +8,7 @@ import {
   type Product,
 } from './engine'
 import { rank } from './market'
-const key = 'pocket-v1'
+
 function decode(raw: string) {
   const s: State = JSON.parse(raw)
   const nonnegative = (v: number) => Number.isFinite(v) && v >= 0
@@ -58,6 +58,10 @@ function decode(raw: string) {
   throw Error()
 }
 export function session() {
+  let key = 'pocket-v1'
+  let changed: (() => void) | undefined
+  let paused = false
+  let checkpoint = performance.now()
   let warning = ''
   function load() {
     try {
@@ -81,26 +85,38 @@ export function session() {
     state.best = Math.max(state.best ?? 0, rank(assets(state)))
   }
   migrate()
-  function save() {
-    if (warning) return
+  function save(notify = true) {
+    if (warning || paused) return
     try {
       localStorage.setItem(key, JSON.stringify(state))
       saved = performance.now()
+      if (notify && changed) {
+        checkpoint = saved
+        changed()
+      }
     } catch {
       warning = '저장 실패 · 현재 화면에서만 진행됩니다.'
     }
   }
   function sync() {
     const now = performance.now()
-    if (visible) advance(state, (now - stamp) / 60000)
+    const serial = state.serial,
+      recover = state.recover
+    if (visible && !paused) advance(state, (now - stamp) / 60000)
     stamp = now
-    if (now - saved >= c.saveMs) save()
+    if (serial !== state.serial || recover !== state.recover) save()
+    else if (now - saved >= c.saveMs)
+      save(
+        now - checkpoint >= 30000 &&
+          (!!state.recover || state.slots.some(Boolean)),
+      )
   }
   function listen(render: () => void, interval = c.tickMs) {
     function visibility(on: boolean) {
       sync()
+      const leaving = visible && !on
       visible = on
-      save()
+      save(leaving && (!!state.recover || state.slots.some(Boolean)))
       render()
     }
     const change = () => visibility(document.visibilityState === 'visible')
@@ -122,6 +138,20 @@ export function session() {
     }
   }
   return {
+    pause(on: boolean) {
+      paused = on
+    },
+    apply(next: State) {
+      state = next
+      paused = false
+      stamp = performance.now()
+      save(false)
+    },
+    activate(owner: string, raw: string, notify: () => void) {
+      key = 'pocket-account-' + owner
+      this.restore(raw)
+      changed = notify
+    },
     get state() {
       return state
     },

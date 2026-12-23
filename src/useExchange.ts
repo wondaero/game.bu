@@ -1,3 +1,5 @@
+import { client, game, owner, joinCloud } from './cloud'
+import type { State } from './engine'
 import { useEffect, useState, useRef } from 'react'
 import { capacities, offer, type Offer } from './market'
 type Listing = {
@@ -5,6 +7,22 @@ type Listing = {
   items: Offer[]
   expires: number
   local?: boolean
+}
+function shared(data: {
+  round: number
+  now: number
+  lanes: Pick<Offer, 'capacity' | 'taken' | 'joined'>[]
+}): Listing {
+  const expires = (data.round + 1) * 7200000
+  const items = data.lanes
+    .map((lane, i) => {
+      let seed = data.round * 10 + i
+      const random = () =>
+        (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+      return { ...offer(i, data.round + '-' + i, random), ...lane }
+    })
+    .filter((x) => !x.capacity || x.taken < x.capacity)
+  return { items, expires, remaining: (expires - data.now) / 60000 }
 }
 export function useExchange(paused = false) {
   const [data, update] = useState<Listing>({ items: [], expires: 0 })
@@ -14,6 +32,17 @@ export function useExchange(paused = false) {
   const pending = useRef(false)
   async function request(key?: string) {
     const id = ++version.current
+    if (owner && client) {
+      const result = await client
+        .rpc('pocket_market')
+        .abortSignal(AbortSignal.timeout(8000))
+      if (result.error) throw result.error
+      if (id === version.current) {
+        update(shared(result.data))
+        fail((old) => (old.startsWith('시장 연결') ? '' : old))
+      }
+      return true
+    }
     const response = await fetch('/api/market' + (key ? '/' + key : ''), {
       method: key ? 'POST' : 'GET',
       headers: { 'X-Pocket': 'join' },
@@ -56,19 +85,33 @@ export function useExchange(paused = false) {
         void request().catch(() => fail('시장 연결 지연 · 자동 재시도 중'))
     }
     poll()
-    const timer = setInterval(poll, 4000)
+    const timer = setInterval(poll, owner ? 10000 : 4000)
     document.addEventListener('visibilitychange', poll)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', poll)
     }
   }, [paused])
-  async function join(key: string, commit: () => void) {
+  async function join(
+    key: string,
+    commit: () => void,
+    prepare: (state: State) => boolean,
+  ) {
     if (pending.current) return
     pending.current = true
     setBusy(true)
     fail('')
     try {
+      if (owner) {
+        version.current++
+        const next = structuredClone(game.state)
+        if (!prepare(next)) return fail('투자 조건을 다시 확인해 주세요.')
+        game.pause(true)
+        const result = await joinCloud(key, next)
+        game.apply(next)
+        update(shared(result))
+        return true
+      }
       if (data.local) {
         const saved: Listing = JSON.parse(localStorage.getItem('local-offers')!)
         const item = saved.items.find((v) => v.key === key)
@@ -80,9 +123,16 @@ export function useExchange(paused = false) {
       } else if (!(await request(key)))
         return fail('이미 참여했거나 마감된 상품입니다.')
       commit()
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === 'closed')
+        return fail('이미 참여했거나 마감된 상품입니다.')
+      if (owner) {
+        fail('투자 확인 실패 · 새로고침하여 서버 기록을 확인하세요.')
+        return
+      }
       fail('참여를 확인하지 못했습니다. 시장을 다시 확인해 주세요.')
     } finally {
+      if (owner) game.pause(false)
       pending.current = false
       setBusy(false)
     }
