@@ -24,6 +24,8 @@ type Investment = {
   product: Product
   amount: number
   end: number
+  started?: number
+  couponMinutes?: number
   cut: number
 }
 type Result = {
@@ -182,7 +184,13 @@ export function invest(s: State, id: number, amount: number) {
   )
     return false
   s.cash -= amount
-  s.slots[i] = { product: p, amount, end: s.now + p.time, cut: 0 }
+  s.slots[i] = {
+    product: p,
+    amount,
+    end: s.now + p.time,
+    started: s.now,
+    cut: 0,
+  }
   return true
 }
 function reconcile(s: State, old: number) {
@@ -246,10 +254,23 @@ export function advance(s: State, minutes: number) {
   } while (s.now < target)
 }
 const rules = c.click
-// Automatic progress counts toward the protected final part of the investment.
+// Active play pays down the protected wait first. Ordinary cuts cannot
+// spend the unused coupon reserve, even once the wait has elapsed.
+export function timeBudget(s: State, x: Investment) {
+  const duration = x.product.time
+  const left = Math.max(0, x.end - s.now)
+  const elapsed = Math.max(0, s.now - (x.started ?? s.now))
+  const wait = Math.min(left, Math.max(0, duration * 0.35 - elapsed))
+  const clean = (minutes: number) => (minutes > 1e-9 ? minutes : 0)
+  const coupon = clean(left - wait)
+  const reserved = Math.min(
+    coupon,
+    clean(duration * 0.15 - (x.couponMinutes ?? 0)),
+  )
+  return { wait, reserved, coupon, manual: clean(coupon - reserved) }
+}
 export function remainingCut(s: State, x: Investment) {
-  const room = x.end - s.now - x.product.time * (1 - x.product.limit)
-  return x.product.limit && room > 1e-9 ? room : 0
+  return x.product.limit ? timeBudget(s, x).manual : 0
 }
 function weightedIndex(b: Board, items: { weight: number }[]) {
   let roll = random(b) * items.reduce((n, item) => n + item.weight, 0)
@@ -327,12 +348,15 @@ export function restoreLimits(s: State) {
   }
   if (c.click.disabled === 0) {
     for (const p of s.market) {
-      if (p.limit === 0 || p.limit === 0.5) p.limit = c.click.limit
+      p.limit = c.click.limit
     }
     for (const x of s.slots) {
       if (x?.board?.targets.some((t) => !t.sign)) delete x.board
-      if (x && (x.product.limit === 0 || x.product.limit === 0.5))
+      if (x) {
         x.product.limit = c.click.limit
+        // Older saves tracked manual cuts but no start timestamp.
+        x.started ??= Math.min(s.now, x.end - x.product.time * (1 - x.cut))
+      }
     }
   }
   return s
@@ -370,9 +394,10 @@ export function place(
     return false
   s.cash -= amount
   s.slots[s.slots.indexOf(null)] = {
-    product: p,
+    product: { ...p, limit: c.click.limit },
     amount,
     end: s.now + p.time,
+    started: s.now,
     cut: 0,
   }
   // Only grant the incremental time discount on reaching a new set tier.
@@ -384,7 +409,10 @@ export function place(
     const discount = effect(t, current[t])
     const prev = x.discount ?? 0
     if (discount > prev) {
-      x.end = s.now + ((x.end - s.now) * (100 - discount)) / (100 - prev)
+      x.end -= Math.min(
+        remainingCut(s, x),
+        ((x.end - s.now) * (discount - prev)) / (100 - prev),
+      )
       x.discount = discount
     }
   }
@@ -396,7 +424,10 @@ export function redeem(s: State, pos: number, slot: number) {
   let used = false
   s.slots.forEach((x, i) => {
     if (x && (t.all || slot === i)) {
-      x.end = Math.max(s.now, x.end - t.minutes)
+      const minutes = Math.min(t.minutes, timeBudget(s, x).coupon)
+      if (!minutes) return
+      x.couponMinutes = (x.couponMinutes ?? 0) + minutes
+      x.end = Math.max(s.now, x.end - minutes)
       used = true
     }
   })

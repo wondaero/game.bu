@@ -12,6 +12,7 @@ import {
   redeem,
   price,
   remainingCut,
+  timeBudget,
   updateBoard,
   hit,
   stats,
@@ -424,9 +425,7 @@ export default function Pocket() {
                 <p>
                   {p.capacity ? p.capacity + '명 한정' : '인원 무제한'} ·{' '}
                   {time(p.time)} ·{' '}
-                  {p.limit
-                    ? '최대 ' + pct(p.limit) + ' 단축'
-                    : '시간 조작 불가'}
+                  {p.limit ? '일반 50% · 쿠폰 포함 최대 65%' : '시간 조작 불가'}
                 </p>
                 <Details p={p} />
                 {exchange.error && <aside>{exchange.error}</aside>}
@@ -630,6 +629,7 @@ function Rush({ index, close }: { index: number; close: () => void }) {
       </>
     )
   const p = x.product
+  const budget = timeBudget(s, x)
   return (
     <>
       <div className="product">
@@ -646,7 +646,20 @@ function Rush({ index, close }: { index: number; close: () => void }) {
       {!playing ? (
         <>
           <Details p={adjust(p, counts(s))} />
+          <div className="line">
+            <span>일반 단축</span>
+            <b>{duration(budget.manual)}</b>
+          </div>
+          <div className="line">
+            <span>필수 대기</span>
+            <b>{duration(budget.wait)}</b>
+          </div>
+          <div className="line">
+            <span>쿠폰 전용</span>
+            <b>{duration(budget.reserved)}</b>
+          </div>
           <Coupons
+            slot={index}
             s={s}
             onTicket={(pos) => {
               game.sync()
@@ -658,16 +671,16 @@ function Rush({ index, close }: { index: number; close: () => void }) {
           />
           <p>
             {available
-              ? '같은 색 두 버튼 중 −를 누르세요. +는 직접 줄인 시간을 되돌립니다. 마지막 ' +
-                pct(1 - p.limit) +
-                '는 오토로 진행됩니다.'
+              ? '같은 색 두 버튼 중 −를 누르세요. +는 직접 줄인 시간을 되돌립니다.'
               : p.limit
                 ? '시간 조작이 종료되었습니다.'
                 : '시간 조작이 불가능한 상품입니다.'}
           </p>
           {available && (
             <>
-              <p>더 줄일 수 있는 시간 · {duration(remainingCut(s, x))}</p>
+              <p>
+                쿠폰은 전용 시간부터 줄이고 남는 만큼 일반 단축에 적용됩니다.
+              </p>
               <button className="yellow" onClick={() => start(true)}>
                 <TimeLabel />
               </button>

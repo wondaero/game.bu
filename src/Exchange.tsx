@@ -10,7 +10,7 @@ import {
   ranks,
   tickets,
 } from './market'
-import type { State } from './engine'
+import { timeBudget, type State } from './engine'
 
 export function Guide({ s }: { s: State }) {
   const sets = counts(s)
@@ -93,7 +93,9 @@ export function Wallet({ s, save }: { s: State; save: () => void }) {
       <p>
         완료 시 무작위 1장 · 보관 {s.wallet.length}/10
         <br />
-        투자 상세에서 사용하세요. 마지막 20%도 단축되며 초과 시간은 사라집니다.
+        투자 상세에서 사용하세요. 쿠폰 전용 15%부터 줄이고 일반 50%까지 사용할
+        수 있습니다. 필수 대기 35%는 실제 플레이로만 줄어듭니다. 초과분은
+        사라집니다.
       </p>
       <button
         className="yellow"
@@ -118,9 +120,11 @@ export function Wallet({ s, save }: { s: State; save: () => void }) {
 }
 export function Coupons({
   s,
+  slot,
   onTicket,
 }: {
   s: State
+  slot: number
   onTicket: (i: number) => void
 }) {
   return (
@@ -130,11 +134,17 @@ export function Coupons({
         return pos < 0 ? null : (
           <button
             key={i}
+            disabled={
+              !s.slots.some(
+                (x, j) =>
+                  x && (t.all || j === slot) && timeBudget(s, x).coupon > 0,
+              )
+            }
             onClick={() => {
               if (
                 confirm(
                   title(i) +
-                    ' 단축 쿠폰을 사용할까요?' +
+                    ' 단축 쿠폰을 사용할까요? 한도를 넘는 시간은 사라집니다.' +
                     (t.all ? ' 모든 투자에 적용됩니다.' : ''),
                 )
               )

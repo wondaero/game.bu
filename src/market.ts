@@ -105,7 +105,7 @@ export function offer(lane: number, key: string, random = Math.random): Offer {
     p,
     m,
     f,
-    limit: 0.8,
+    limit: 0.5,
   }
 }
 export function bounds(p: Product, cash: number) {

@@ -102,7 +102,9 @@ test('slot allocation, click throttle, scope, cap, and parallel settlement', () 
     c.click.all = false
   }
   assert(
-    s.slots.every((x) => x.end >= 6 && x.end <= 7 && x.cut <= c.click.limit),
+    s.slots.every(
+      (x) => Math.abs(x.end - 15) < 1e-9 && x.cut <= c.click.limit + 1e-9,
+    ),
   )
   advance(s, 15)
   assert.equal(s.history.length, 2)
@@ -163,8 +165,8 @@ test('random targets expire, cannot be reused, respect caps and leave other slot
   const rare = a.board.targets.find((t) => t.sign === -1)
   rare.grade = c.click.rewards.length - 1
   hit(s, 0, rare)
-  assert(a.cut < a.product.limit)
-  assert(Math.abs(a.end - s.now - 6) < 1e-9)
+  assert(Math.abs(a.cut - 0.5) < 1e-9)
+  assert(Math.abs(a.end - 15) < 1e-9)
 })
 
 test('30-minute target is valid at 299ms and expired at 300ms', () => {
@@ -178,7 +180,7 @@ test('30-minute target is valid at 299ms and expired at 300ms', () => {
       const t = s.slots[0].board.targets.find((t) => t.sign === -1)
       assert.equal(t.expires, 300 / 60000)
       advance(s, ms / 60000)
-      assert(Math.abs(hit(s, 0, t) - (ms === 299 ? 24 - s.now : 0)) < 1e-9)
+      assert(Math.abs(hit(s, 0, t) - (ms === 299 ? 15 : 0)) < 1e-9)
     }
   } finally {
     c.click.rewards.forEach((r, i) => (r.weight = weights[i]))

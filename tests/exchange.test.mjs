@@ -11,7 +11,16 @@ import {
   tickets,
   draw,
 } from '../src/market.ts'
-import { create, place, adjust, redeem, advance } from '../src/engine.ts'
+import {
+  create,
+  place,
+  adjust,
+  redeem,
+  advance,
+  speed,
+  timeBudget,
+  restoreLimits,
+} from '../src/engine.ts'
 
 test('five actual claims win, duplicate and expired keys rejected, replacement persists', async (t) => {
   const handler = marketServer(':memory:')
@@ -63,9 +72,9 @@ test('four constraints, wealth penalty, safe exemption, three independent sets',
   assert.equal(s.slots[0].end, 8.5)
   assert.equal(s.slots[1].end, 9.5)
   assert(redeem(s, 0, 0))
-  assert.equal(s.history.length, 2)
+  assert.equal(s.history.length, 0)
   assert.equal(s.wallet.length, 0)
-  advance(s, 1)
+  advance(s, 3.5)
   assert.equal(s.history.length, 2)
 })
 test('one pool of ten coupons, cap and no wasted use', () => {
@@ -116,4 +125,66 @@ test('ad dismissal alone earns nothing, repeated grant signals resolve once', as
     delete globalThis.window
     delete globalThis.document
   }
+})
+
+function hour() {
+  const s = create()
+  s.shared = true
+  const p = quote({ ...offer(0, 'hour'), time: 60, min: 1 }, 0)
+  assert(place(s, p, 50))
+  s.wallet = [3, 2, 4] // 10, 5, 30 minutes
+  return s
+}
+
+test('a 15-minute coupon total uses 9 reserved and 6 ordinary minutes across reloads', () => {
+  const s = hour()
+  assert.deepEqual(timeBudget(s, s.slots[0]), {
+    manual: 30,
+    wait: 21,
+    reserved: 9,
+    coupon: 39,
+  })
+  assert(redeem(s, 1, 0))
+  assert.deepEqual(timeBudget(s, s.slots[0]), {
+    manual: 30,
+    wait: 21,
+    reserved: 4,
+    coupon: 34,
+  })
+  const copy = restoreLimits(JSON.parse(JSON.stringify(s)))
+  assert(redeem(copy, 0, 0))
+  assert.equal(timeBudget(copy, copy.slots[0]).manual, 24)
+  speed(copy, 0, 30)
+  assert.equal(copy.slots[0].end, 21)
+  assert(!redeem(copy, 0, 0))
+  assert.deepEqual(copy.wallet, [4])
+})
+
+test('manual and coupon order preserve the same wait after 20 minutes of play', () => {
+  for (const first of [true, false]) {
+    const s = hour()
+    advance(s, 20)
+    if (first) speed(s, 0, 30)
+    assert(redeem(s, 2, 0))
+    if (!first) speed(s, 0, 30)
+    assert.equal(s.slots[0].end - s.now, 1)
+    assert(!redeem(s, 0, 0))
+    advance(s, 1)
+    assert.equal(s.history.length, 1)
+  }
+})
+
+test('after the wait, natural time spends ordinary minutes before the coupon reserve', () => {
+  const s = hour()
+  advance(s, 35)
+  assert.deepEqual(timeBudget(s, s.slots[0]), {
+    manual: 16,
+    wait: 0,
+    reserved: 9,
+    coupon: 25,
+  })
+  speed(s, 0, 30)
+  assert.equal(s.slots[0].end - s.now, 9)
+  assert(redeem(s, 0, 0))
+  assert.equal(s.history.length, 1)
 })

@@ -25,7 +25,7 @@ export const config = {
       { seconds: 600, lifeMs: 500, weight: 5 },
       { seconds: 1800, lifeMs: 300, weight: 1 },
     ],
-    limit: 0.8,
+    limit: 0.5,
     disabled: 0,
     intervalMs: 120,
     all: false,
