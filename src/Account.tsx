@@ -63,7 +63,9 @@ export function Account({
     if (!client) return
     const options = {
       redirectTo: location.origin + '/',
-      scopes: provider === 'kakao' ? 'profile_nickname' : undefined,
+      // Supabase appends scopes to Kakao defaults. Set the OAuth scope directly.
+      queryParams:
+        provider === 'kakao' ? { scope: 'profile_nickname' } : undefined,
     }
     const result = user?.is_anonymous
       ? await client.auth.linkIdentity({ provider, options })
