@@ -1,0 +1,180 @@
+import { useState } from 'react'
+import { client } from './cloud'
+
+export function GameID({ back }: { back: () => void }) {
+  const [signup, setSignup] = useState(false)
+  const [id, setId] = useState('')
+  const [password, setPassword] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [issued, setIssued] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  async function submit() {
+    if (!client || busy) return
+    setMessage('')
+    setBusy(true)
+    try {
+      if (signup && !issued) {
+        if (
+          password.trim().length < 10 ||
+          new TextEncoder().encode(password).length > 72
+        )
+          return setMessage(
+            '비밀번호는 10자 이상, 72바이트 이하로 입력해 주세요.',
+          )
+        if (password !== repeat)
+          return setMessage('비밀번호가 일치하지 않습니다.')
+        const { data, error } = await client.functions.invoke('game-register', {
+          body: { password },
+        })
+        if (error?.context?.status === 429)
+          return setMessage(
+            '가입 시도가 많습니다. 한 시간 후 다시 시도해 주세요.',
+          )
+        if (error?.context?.status === 422)
+          return setMessage('다른 비밀번호를 사용해 주세요.')
+        if (error || !data?.id)
+          return setMessage(
+            '지금은 ID 발급이 어렵습니다. 잠시 후 다시 시도해 주세요.',
+          )
+        setId(data.id)
+        setIssued(true)
+        setRepeat('')
+        return
+      }
+      const code = id.trim().toUpperCase()
+      if (!/^BU-[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}$/.test(code))
+        return setMessage('BU-로 시작하는 게임 ID를 확인해 주세요.')
+      const { error } = await client.auth.signInWithPassword({
+        email: code.toLowerCase() + '@players.invalid',
+        password,
+      })
+      if (error) {
+        setIssued(false)
+        setSignup(false)
+        setMessage(
+          error.status === 429
+            ? '잠시 후 다시 시도해 주세요.'
+            : '게임 ID와 비밀번호를 확인해 주세요.',
+        )
+      }
+    } catch {
+      setMessage('연결을 확인한 뒤 다시 시도해 주세요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form
+      className="nickname"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      {issued ? (
+        <>
+          <strong>게임 ID가 발급되었습니다</strong>
+          <input
+            aria-label="발급된 게임 ID"
+            value={id}
+            readOnly
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(id)
+                setMessage('ID를 복사했습니다.')
+              } catch {
+                setMessage('ID를 직접 선택해 복사해 주세요.')
+              }
+            }}
+          >
+            ID 복사
+          </button>
+          <small>
+            다른 기기에서 로그인할 때 필요합니다. ID와 비밀번호를 안전한 곳에
+            보관해 주세요.
+          </small>
+        </>
+      ) : (
+        <>
+          {signup ? (
+            <>
+              <strong>게임 ID 만들기</strong>
+              <small>
+                비밀번호를 등록하면 ID가 자동 발급됩니다. 이메일 없이 가입하므로
+                분실 시 계정을 복구할 수 없습니다.
+              </small>
+            </>
+          ) : (
+            <label>
+              게임 ID
+              <input
+                required
+                autoComplete="username"
+                placeholder="BU-XXXXXXXX-XXXX-XXXX"
+                value={id}
+                onChange={(e) => setId(e.target.value)}
+              />
+            </label>
+          )}
+          <label>
+            비밀번호
+            <input
+              required
+              type="password"
+              placeholder={signup ? '10자 이상' : ''}
+              autoComplete={signup ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {signup && (
+            <label>
+              비밀번호 확인
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                value={repeat}
+                onChange={(e) => setRepeat(e.target.value)}
+              />
+            </label>
+          )}
+        </>
+      )}
+      <div role="status">{message}</div>
+      <button type="submit" className="yellow" disabled={busy}>
+        {busy
+          ? '처리 중…'
+          : issued
+            ? 'ID를 저장했습니다 · 계속'
+            : signup
+              ? 'ID 발급받기'
+              : '게임 ID 로그인'}
+      </button>
+      {!issued && (
+        <>
+          <button
+            disabled={busy}
+            type="button"
+            onClick={() => {
+              setSignup(!signup)
+              setPassword('')
+              setRepeat('')
+              setMessage('')
+            }}
+          >
+            {signup ? '기존 ID로 로그인' : '새 게임 ID 만들기'}
+          </button>
+          <button type="button" disabled={busy} onClick={back}>
+            돌아가기
+          </button>
+        </>
+      )}
+    </form>
+  )
+}

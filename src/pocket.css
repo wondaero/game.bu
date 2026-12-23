@@ -963,3 +963,7 @@ body:has(.night-clock) {
 .logout-label {
   color: #b42330;
 }
+.nickname label input {
+  display: block;
+  margin-top: 6px;
+}
