@@ -83,6 +83,20 @@ export function joinCloud(ticket: string, snapshot: State) {
   })
 }
 
+export let nickname = ''
+export async function saveNickname(name: string) {
+  if (!client || !owner) throw Error()
+  const table = client.from('pocket_profiles')
+  const query = nickname
+    ? table.update({ nickname: name }).eq('owner', owner)
+    : table.insert({ nickname: name })
+  const { data, error } = await query.select('nickname').single()
+  if (error?.code === '23505') return false
+  if (error) throw error
+  nickname = data.nickname
+  return true
+}
+
 export async function startCloud() {
   if (!client) return
   const { data, error } = await client.auth.getSession()
@@ -93,6 +107,14 @@ export async function startCloud() {
       location.reload()
   })
   if (!owner) return
+  const profile = await client
+    .from('pocket_profiles')
+    .select('nickname')
+    .eq('owner', owner)
+    .maybeSingle()
+  if (profile.error) throw profile.error
+  nickname = profile.data?.nickname ?? ''
+  if (!nickname) return
   const table = client.from('pocket_backups')
   const result = await table
     .select('snapshot,revision')

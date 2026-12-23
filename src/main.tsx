@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './pocket.css'
 import App from './Pocket.tsx'
 
-import { startCloud } from './cloud'
+import { Account, Nickname } from './Account'
+import { Scene } from './Art'
+import { startCloud, client, owner, nickname } from './cloud'
 
 const root = createRoot(document.getElementById('root')!)
 root.render(<main>게임을 불러오는 중…</main>)
@@ -11,7 +13,21 @@ startCloud()
   .then(() =>
     root.render(
       <StrictMode>
-        <App />
+        {client && (!owner || !nickname) ? (
+          <main className="welcome">
+            <div className="card">
+              <div className="hero">
+                <Scene />
+              </div>
+              <div className="welcome-body">
+                <h1>부: 100원으로 어디까지?</h1>
+                {owner ? <Nickname /> : <Account />}
+              </div>
+            </div>
+          </main>
+        ) : (
+          <App />
+        )}
       </StrictMode>,
     ),
   )

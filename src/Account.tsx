@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
 import { type User } from '@supabase/supabase-js'
-import { client, flush, syncStatus, game } from './cloud'
+import {
+  client,
+  flush,
+  syncStatus,
+  game,
+  nickname,
+  saveNickname,
+  owner,
+} from './cloud'
 
 export function Account() {
   const [user, setUser] = useState<User | null>(null)
@@ -19,9 +27,7 @@ export function Account() {
     try {
       await fn()
     } catch {
-      setMessage(
-        '처리하지 못했습니다. 계정 창을 다시 열어 연결과 설정을 확인하세요.',
-      )
+      setMessage('처리하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.')
     } finally {
       setBusy(false)
     }
@@ -58,25 +64,12 @@ export function Account() {
           </button>
         </>
       )}
-      {!user && (
-        <button
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              if (!client) return
-              const { error } = await client.auth.signInAnonymously()
-              if (error) throw error
-            })
-          }
-        >
-          게스트 계정 만들기
-        </button>
-      )}
       {user && (
         <>
+          <Nickname />
           <p>
             {syncStatus() || '계정 기록 불러옴'} · 한 기기에서 플레이해 주세요.
-            로그아웃하면 개인 게임으로 돌아갑니다.
+            로그아웃하면 로그인 화면으로 돌아갑니다.
           </p>
           <button
             disabled={busy}
@@ -110,5 +103,61 @@ export function Account() {
       )}
       <p role="status">{busy ? '처리 중…' : message}</p>
     </div>
+  )
+}
+
+export function Nickname() {
+  const [value, setValue] = useState(nickname)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const name = value.trim().normalize('NFC')
+  const valid = /^[가-힣A-Za-z0-9_]{2,12}$/.test(name)
+  return (
+    <form
+      className="nickname"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!valid || busy || name === nickname) return
+        setBusy(true)
+        const initial = !nickname
+        try {
+          if (!(await saveNickname(name)))
+            setMessage('이미 사용 중인 닉네임입니다.')
+          else if (initial) location.reload()
+          else setMessage('닉네임을 변경했습니다.')
+        } catch {
+          setMessage('저장하지 못했습니다. 다시 시도해 주세요.')
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      <label htmlFor="nickname">게임 닉네임</label>
+      <input
+        id="nickname"
+        autoComplete="nickname"
+        placeholder="닉네임을 입력하세요"
+        value={value}
+        disabled={busy}
+        onChange={(e) => {
+          setValue(e.target.value)
+          setMessage('')
+        }}
+      />
+      <small>한글, 영문, 숫자, 밑줄로 2~12자</small>
+      <button className="yellow" disabled={!valid || busy || name === nickname}>
+        {busy ? '저장 중…' : nickname ? '닉네임 변경' : '게임 시작'}
+      </button>
+      <div role="status">{message}</div>
+      {owner && !nickname && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => client?.auth.signOut({ scope: 'local' })}
+        >
+          로그아웃
+        </button>
+      )}
+    </form>
   )
 }

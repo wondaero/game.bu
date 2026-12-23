@@ -30,7 +30,7 @@ import {
   quote,
   type Offer,
 } from './market'
-import { game, owner, syncStatus, hasConflict } from './cloud'
+import { game, owner, nickname, syncStatus, hasConflict } from './cloud'
 import { Pixel, Scene } from './Art'
 const money = (v: number) => v.toLocaleString('ko-KR') + '원'
 function time(v: number) {
@@ -224,7 +224,7 @@ export default function Pocket() {
         <div className="balance">
           <div className="caption">
             <Pixel n={6} />
-            {ranks[r]} · 보유 현금
+            {nickname ? nickname + '님의' : ranks[r] + ' ·'} 보유 현금
           </div>
           <h1>{money(s.cash)}</h1>
           <div className="summary">

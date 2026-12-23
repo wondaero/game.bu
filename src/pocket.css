@@ -859,3 +859,73 @@ body:has(.night-clock) {
     gap: 12px;
   }
 }
+
+.welcome {
+  max-width: 440px;
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  padding: 20px 16px;
+}
+.welcome .card {
+  padding: 0;
+  overflow: hidden;
+  display: block;
+}
+.welcome .hero {
+  aspect-ratio: 400/170;
+  border: 0;
+  border-bottom: var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.welcome .scene {
+  width: 100%;
+}
+.welcome-body {
+  padding: 24px;
+  text-align: center;
+}
+.welcome h1 {
+  font-size: clamp(20px, 5.8vw, 26px);
+  letter-spacing: -0.05em;
+  margin: 0 0 16px;
+}
+.welcome p {
+  line-height: 1.6;
+  font-size: 14px;
+  margin: 0 0 16px;
+  word-break: keep-all;
+}
+.welcome p:empty {
+  display: none;
+}
+.welcome .account button:first-of-type {
+  background: #fee500;
+}
+.nickname {
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  margin: 16px 0;
+}
+.nickname input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  font-size: 16px;
+  border: var(--line);
+  border-radius: 10px;
+}
+.nickname small {
+  color: #56576a;
+}
+.nickname button {
+  padding: 12px;
+}
+.nickname button:disabled {
+  opacity: 0.6;
+}
+.caption {
+  overflow-wrap: anywhere;
+}
