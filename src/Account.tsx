@@ -1,3 +1,5 @@
+import { adUnit, rewardedAd } from './reward'
+import { adjectives, nouns } from './words'
 import { useEffect, useState } from 'react'
 import { type User } from '@supabase/supabase-js'
 import {
@@ -97,7 +99,7 @@ export function Account() {
               })
             }
           >
-            로그아웃
+            <span className="logout-label">로그아웃</span>
           </button>
         </>
       )}
@@ -107,46 +109,115 @@ export function Account() {
 }
 
 export function Nickname() {
-  const [value, setValue] = useState(nickname)
+  const [base, number] = nickname.split('#')
+  const [first, last] = base.split(' ')
+  const [adj, setAdj] = useState(
+    () => first || adjectives[Math.floor(Math.random() * adjectives.length)],
+  )
+  const [noun, setNoun] = useState(
+    () => last || nouns[Math.floor(Math.random() * nouns.length)],
+  )
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const name = value.trim().normalize('NFC')
-  const valid = /^[가-힣A-Za-z0-9_]{2,12}$/.test(name)
+  const name = adj + ' ' + noun
+  const changed = name !== base
+  const [earned, setEarned] = useState(false)
+  const [watching, setWatching] = useState(false)
+  const needsAd = !!nickname && !earned
   return (
     <form
       className="nickname"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (!valid || busy || name === nickname) return
+        if (!changed || busy || (needsAd && !adUnit)) return
         setBusy(true)
         const initial = !nickname
         try {
+          if (needsAd) {
+            setWatching(true)
+            setMessage('')
+            const granted = await rewardedAd()
+            setWatching(false)
+            if (!granted) {
+              setMessage(
+                '광고 보상이 확인되지 않아 닉네임을 변경하지 않았습니다.',
+              )
+              return
+            }
+            setEarned(true)
+          }
           if (!(await saveNickname(name)))
-            setMessage('이미 사용 중인 닉네임입니다.')
+            setMessage('같은 번호가 사용 중입니다. 다른 조합을 골라 주세요.')
           else if (initial) location.reload()
-          else setMessage('닉네임을 변경했습니다.')
+          else {
+            setEarned(false)
+            setMessage('닉네임을 변경했습니다.')
+          }
         } catch {
-          setMessage('저장하지 못했습니다. 다시 시도해 주세요.')
+          setMessage('처리하지 못했습니다. 다시 시도해 주세요.')
+          setWatching(false)
         } finally {
           setBusy(false)
         }
       }}
     >
-      <label htmlFor="nickname">게임 닉네임</label>
-      <input
-        id="nickname"
-        autoComplete="nickname"
-        placeholder="닉네임을 입력하세요"
-        value={value}
-        disabled={busy}
-        onChange={(e) => {
-          setValue(e.target.value)
-          setMessage('')
-        }}
-      />
-      <small>한글, 영문, 숫자, 밑줄로 2~12자</small>
-      <button className="yellow" disabled={!valid || busy || name === nickname}>
-        {busy ? '저장 중…' : nickname ? '닉네임 변경' : '게임 시작'}
+      <strong>닉네임을 골라 주세요</strong>
+      <output className="name-preview">
+        {name}
+        {number && <small>#{number}</small>}
+      </output>
+      <div className="name-parts">
+        <label>
+          형용사
+          <select
+            value={adj}
+            disabled={busy}
+            onChange={(e) => {
+              setAdj(e.target.value)
+              setMessage('')
+            }}
+          >
+            {adjectives.map((word) => (
+              <option key={word}>{word}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          명사
+          <select
+            value={noun}
+            disabled={busy}
+            onChange={(e) => {
+              setNoun(e.target.value)
+              setMessage('')
+            }}
+          >
+            {nouns.map((word) => (
+              <option key={word}>{word}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <small>
+        {number
+          ? '변경할 때마다 광고 1회를 시청합니다. 번호는 유지됩니다.'
+          : '첫 설정은 무료입니다. 네 자리 번호가 자동으로 붙습니다.'}
+      </small>
+      <button
+        className="yellow"
+        disabled={!changed || busy || (needsAd && !adUnit)}
+      >
+        {watching
+          ? '광고 확인 중…'
+          : busy
+            ? '저장 중…'
+            : !nickname
+              ? '게임 시작'
+              : earned
+                ? '닉네임 변경'
+                : adUnit
+                  ? '광고 보고 닉네임 변경'
+                  : '광고 연결 준비 중'}
       </button>
       <div role="status">{message}</div>
       {owner && !nickname && (
@@ -155,7 +226,7 @@ export function Nickname() {
           disabled={busy}
           onClick={() => client?.auth.signOut({ scope: 'local' })}
         >
-          로그아웃
+          <span className="logout-label">로그아웃</span>
         </button>
       )}
     </form>

@@ -929,3 +929,37 @@ body:has(.night-clock) {
 .caption {
   overflow-wrap: anywhere;
 }
+.name-preview {
+  text-align: center;
+  background: #fff4c4;
+  border: var(--line);
+  border-radius: 14px;
+  font-weight: 900;
+  font-size: 21px;
+  padding: 16px 4px;
+}
+.name-preview small {
+  margin-left: 4px;
+  font-size: 14px;
+}
+.name-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.name-parts select {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  padding: 11px 6px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  background: white;
+  border: var(--line);
+  border-radius: 10px;
+}
+
+.logout-label {
+  color: #b42330;
+}
