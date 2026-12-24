@@ -1,5 +1,6 @@
 import { adUnit, rewardedAd } from './reward'
 import { adjectives, nouns } from './words'
+import { GameID } from './GameID'
 import { useEffect, useState } from 'react'
 import { type User } from '@supabase/supabase-js'
 import {
@@ -13,6 +14,7 @@ import {
 } from './cloud'
 
 export function Account() {
+  const [direct, setDirect] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,13 +49,16 @@ export function Account() {
       : await client.auth.signInWithOAuth({ provider, options })
     if (result.error) throw result.error
   }
+  if (direct && !user) return <GameID back={() => setDirect(false)} />
   return (
     <div className="account">
       <p>
         {user
           ? user.is_anonymous
             ? '게스트 계정 · 브라우저 데이터를 지우기 전에 계정을 연결하세요.'
-            : '로그인됨 · ' + (user.email ?? user.app_metadata.provider)
+            : user.email?.endsWith('@players.invalid')
+              ? '게임 ID · ' + user.email.split('@')[0].toUpperCase()
+              : '로그인됨 · ' + (user.email ?? user.app_metadata.provider)
           : '처음 로그인하면 이 기기의 진행 상황으로 시작합니다. 기존 계정은 서버 기록을 불러옵니다.'}
       </p>
       {(!user || user.is_anonymous) && (
@@ -65,6 +70,11 @@ export function Account() {
             Google {user ? '연결' : '로그인'}
           </button>
         </>
+      )}
+      {!user && (
+        <button disabled={busy} onClick={() => setDirect(true)}>
+          게임 ID 로그인 · 가입
+        </button>
       )}
       {user && (
         <>

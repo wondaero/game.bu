@@ -1,24 +1,14 @@
 # 부: 100원으로 어디까지? — 새 세션 인수인계
 
-**첫 작업은 게임 전용 ID 가입 배포입니다.** 운영 기준은 GitHub `wondaero/game.bu`의 `main`입니다. 아래 상태는 닉네임 변경 커밋 `071147c` 기준입니다. 작업 후 이 문서도 갱신해 주세요.
+운영 기준은 GitHub `wondaero/game.bu`의 `main`입니다. 작업 후 이 문서도 갱신해 주세요.
 
-## 1. 게임 ID 가입 이어가기
+## 1. 게임 전용 ID 가입
 
-카카오·구글 계정이 없는 사람에게 고유 ID를 자동 발급하고 비밀번호를 등록합니다. 첫 가입 뒤 닉네임 선택과 계정 저장은 기존 사용자와 같습니다. 닉네임과 로그인 ID는 별개입니다.
-
-- [feature/game-id](https://github.com/wondaero/game.bu/tree/feature/game-id) 커밋 `68eaffb`에 최신 닉네임 UI까지 통합했습니다. 옛 로컬 커밋 `2a7f521`을 다시 적용하지 마세요.
-- 새 환경에서 `git fetch origin main feature/game-id` 후 `git diff origin/main...origin/feature/game-id`로 확인합니다. 브랜치의 `src/GameID.tsx`, `src/Account.tsx`, `supabase/functions/game-register/index.ts`, `supabase/config.toml`이 주요 파일입니다. Cloudflare 정적 빌드는 Supabase 함수를 배포하지 않습니다.
-- **DB 적용 완료, 함수 미배포**. 운영 DB에는 001·002·003·004·005가 적용됐습니다. 004_signup.sql은 가입 브랜치에만 있습니다. SQL을 수동으로 적용했으므로 마이그레이션 이력과 실제 테이블·함수를 먼저 대조하세요. 기존 DB에 일괄 재실행하지 마세요.
-- 가입 브랜치에서 빌드, 린트, 단위 테스트 18개 통과. 가입 UI와 함수는 모의 응답으로 확인했고 실제 가입·재로그인은 아직 검증하지 못했습니다.
-
-### 권한과 배포 순서
-
-1. Supabase 프로젝트 `buu` (서울, `vbbgykmaghyfgzmeipcp`). 기존 Codex 시크릿 `SUPABASE_ACCESS_TOKEN`으로 DB 쿼리는 성공했습니다. 함수 조회 및 배포는 HTTP 403으로 각각 `edge_functions_read`, `edge_functions_write`가 부족했습니다.
-2. 사용자는 새 토큰 등록을 시도했으나 기존 채팅에서 환경 편집 버튼이 보이지 않았습니다. 기존 DB 토큰을 유지하고 배포 전용 `SUPABASE_EDGE_TOKEN`을 추가하는 환경 초안을 저장했으나 값 입력 및 적용은 미확인입니다. 새 세션에 자동 승계된다고 가정하지 마세요. 시크릿 존재 여부와 함수 목록 조회 권한을 확인하고 부족할 때만 환경 설정을 요청합니다. 새 토큰은 해당 프로젝트의 Edge Functions 읽기·쓰기만 필요합니다. DB와 통합한 토큰으로 기존 값을 교체해도 됩니다.
-3. 관리 토큰 허용 대상은 `api.supabase.com`만 사용합니다. 값은 채팅·Git·로그·VITE 변수에 노출하지 않습니다. 실제 가입 테스트에는 별도로 `vbbgykmaghyfgzmeipcp.supabase.co` 네트워크 접근이 필요합니다. 관리 토큰을 이 주소에 전송하지 마세요.
-4. 관리 API의 `GET /v1/projects/vbbgykmaghyfgzmeipcp/functions`로 확인한 뒤 가입 브랜치에서 `game-register`만 배포합니다. Supabase CLI 사용 시 배포용 토큰을 해당 프로세스의 SUPABASE_ACCESS_TOKEN으로 지정합니다. 프록시 환경에서 CLI가 작동하지 않으면 관리 API의 함수 배포 엔드포인트를 사용합니다. 가입 전 호출이라 이 함수만 JWT 검사를 끕니다. 서버 내장 서비스 키는 서버에서만 사용합니다.
-5. 공개 가입 함수의 요청 제한과 신뢰 가능한 IP 판별, 비밀번호 로그 미노출, 내부 이메일 주소 허용 여부를 확인합니다. 004는 시간 구간별 동일 출처 5회 제한입니다. 현재 ID·비밀번호 분실 복구 수단이 없습니다.
-6. 전용 테스트 계정으로 ID 발급, 복사, 로그인, 닉네임 등록, 로그아웃, 다른 기기에서 재로그인, 잘못된 비밀번호 거절, 소셜 로그인 회귀를 확인합니다. 성공 후 최신 main과 통합해 린트·테스트·빌드를 다시 실행하고 main에 반영합니다. Cloudflare 배포 커밋과 운영 화면도 확인합니다.
+- `feature/game-id`의 `68eaffb` 변경을 통합했습니다. 예전 커밋을 다시 적용하지 마세요. 로그인 ID와 닉네임은 별개이며 ID·비밀번호 분실 복구 수단은 없습니다.
+- Supabase `buu` (서울, `vbbgykmaghyfgzmeipcp`)에 `game-register` v1 배포 완료. 가입 전 호출이라 이 함수만 JWT 검사를 끕니다. 게이트웨이의 CF-Connecting-IP를 사용하며 주소가 없으면 가입을 거부합니다. DB는 시간 구간별 동일 출처 5회 제한입니다. 관리 토큰 `SUPABASE_EDGE_TOKEN`은 api.supabase.com에만 사용하세요. 비밀번호나 토큰을 로그에 남기지 마세요.
+- 운영 DB 001~005는 수동 적용됐습니다. 마이그레이션 이력 테이블은 없으며 004 제한 테이블·함수 및 005 닉네임 제약을 확인했습니다. SQL을 일괄 재실행하지 마세요.
+- 운영 API에서 짧은 비밀번호 거절, 발급, 로그인, 닉네임 저장, 로그아웃, 오입력 거절, 새 세션 재로그인과 닉네임 유지를 확인했습니다. 테스트 계정 2개가 생성됐습니다. Chromium에서 모의 발급과 복사, 소셜 버튼 표시를 확인했습니다. 실기기 간 로그인과 카카오·Google 인증 완료는 별도 확인이 필요합니다.
+- Cloudflare 정적 빌드는 Supabase 함수를 배포하지 않습니다. main 반영 뒤 운영 화면과 빌드 ID를 확인하세요.
 
 ## 2. 운영 게임 현황
 
