@@ -2,20 +2,16 @@
 
 운영 기준은 GitHub `wondaero/game.bu`의 `main`입니다. 작업 후 이 문서도 갱신해 주세요.
 
-## 1. 최우선 점검 — 일반 가입 v1과 운영 DB 006의 호환성
+## 1. 체험 가입과 운영 DB 006
 
-**신규 가입이 막힐 수 있습니다.** 인수인계 시점의 main 코드 기준은 `2f61223`입니다. 아래 v1 배포·테스트 내역은 다른 세션의 기록입니다. 이 세션에서는 배포본을 조회할 권한이 없어 현재 함수 버전이나 실제 가입 성공을 확인하지 못했습니다.
+- 운영 DB에는 001~006이 이미 적용돼 있습니다. SQL을 일괄 재실행하지 마세요. 가입·소셜·탈퇴 트리거 3개가 활성화돼 있습니다.
+- 2334102에서 가입과 계정 연결 변경을 선별 반영했습니다. 브라우저는 device를 보내며 운영 game-register v2는 cf-connecting-ip를 검증하고 pocket_reserve_signup의 예약 번호를 Auth의 app_metadata.signup_ticket으로 전달합니다. 배포 후 ACTIVE 상태와 번들 내용을 확인했습니다.
+- 린트, 테스트 18개, 빌드 통과. 실서비스 검증 시 최신 UI에서 ID 발급·복사·로그인·저장·재접속과 중복 가입 거절을 확인하세요. 소셜 연결은 Auth 수동 연결 설정과 실제 계정 확인이 필요합니다.
+- 관리 토큰은 api.supabase.com에만 허용하고 채팅·Git·로그·VITE에 노출하지 마세요.
 
-- 운영 DB에 001~006을 수동 적용했습니다. 이번에 `pocket_bind_signup`, `pocket_lock_social`, `pocket_withdrawal` 트리거 활성 상태를 재조회했습니다. SQL 일괄 재실행 금지. 006은 @players.invalid 신규 사용자 생성 시 유효한 app_metadata.signup_ticket을 요구합니다. main의 v1은 이 값을 보내지 않습니다.
-- [feature/game-id 커밋 2334102](https://github.com/wondaero/game.bu/commit/23341021d48ed7ef9c4c787548424dfa4d7d19be)에 006_trial.sql, supabase/tests/trial.sql, 가입 함수와 화면, 연결 UI 및 운영 기준이 있습니다. 개발 브랜치에서 린트·빌드·테스트 18개 통과, DB 가입 한도·탈퇴·소셜 교체 제한 테스트 통과 후 테스트 트랜잭션 롤백. 새 함수 배포는 edge_functions_write 부족으로 403. 이 인수인계 커밋은 문서만 변경합니다.
-- 사용자는 다음 세션에서 권한을 제공하고 배포·검증은 Codex가 맡길 원합니다. 존댓말로 안내합니다. 이번 환경의 SUPABASE_ACCESS_TOKEN은 DB 읽기·쓰기 성공, 함수 및 Auth 설정 조회는 403이었습니다. 기존 채팅에 환경 편집 버튼이 사라졌습니다. 같은 메뉴 안내를 반복하지 마세요. 새 세션에서 먼저 시크릿 존재 여부와 관리 API GET /v1/projects/vbbgykmaghyfgzmeipcp/functions 권한을 확인하세요. buu 한정 Database와 Edge Functions 읽기·쓰기 통합 토큰 하나로 충분하며, 별도 SUPABASE_EDGE_TOKEN이 이미 등록돼 있다면 함수 배포에 쓸 수 있습니다. 관리 토큰은 api.supabase.com에만 허용하고 채팅·Git·로그·VITE에 노출하지 마세요. Auth 설정 변경 권한은 별도입니다.
+### 가입 정책
 
-### 다음 세션 작업 순서
-
-1. 최신 main에서 `git fetch origin main feature/game-id` 후 `git show 2334102`로 변경분을 검토합니다. 두 브랜치의 이전 작업이 겹칩니다. 2334102의 변경만 선별 통합하고 main의 문서와 게이트웨이 IP 검증을 유지합니다. 개발 브랜치의 X-Forwarded-For 대체 경로는 제외합니다.
-2. 배포된 함수 코드와 운영 스키마를 대조합니다. 006의 pocket_reserve_signup → 예약 번호 → Auth 사용자 생성 경로와 프런트의 device 전송을 함께 반영합니다. 최신 클라이언트와 함수가 함께 필요합니다. 기존 사용자·저장 데이터와 로그인은 보존하고 가입 제한을 해제하지 마세요.
-3. npm ci, npm run lint, npm test, npm run build 후 Supabase game-register만 배포하고 테스트 계정으로 발급·복사·비밀번호 로그인·저장·재접속·중복 가입 거절을 검증합니다. 소셜 인증 회귀와 수동 연결 허용 여부도 확인합니다. main 반영 후 Cloudflare 빌드 및 실서비스를 확인합니다. 브라우저 테스트는 프로젝트 호스트와 게임 도메인에 대한 네트워크 접근이 필요합니다.
-4. 일반 계정은 플레이·저장 가능한 체험용입니다. 직전 24시간 브라우저 ID당 1개, IP당 5개, 실패 예약 최대 10분, Auth 계정 삭제 후 가입 브라우저 7일 제한입니다. 저장소 삭제·다른 브라우저로 우회 가능하며 미접속은 삭제 사유가 아닙니다. 향후 랭킹·결제·거래 서버에서 pocket_has_social() 검사가 필요합니다. 해당 기능 자체는 미구현입니다.
+- 일반 계정은 플레이·저장 가능한 체험용입니다. 직전 24시간 브라우저 ID당 1개, IP당 5개, 실패 예약 최대 10분, Auth 계정 삭제 후 가입 브라우저 7일 제한입니다. 저장소 삭제·다른 브라우저로 우회 가능하며 미접속은 삭제 사유가 아닙니다. 향후 랭킹·결제·거래 서버에서 pocket_has_social() 검사가 필요합니다. 해당 기능 자체는 미구현입니다.
 
 ### 계정 연결과 기존 기록 통합
 
