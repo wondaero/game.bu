@@ -12,8 +12,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return reply(200)
   if (req.method !== 'POST') return reply(405)
   try {
-    const { password } = await req.json().catch(() => ({}))
+    const { password, device } = await req.json().catch(() => ({}))
     if (
+      typeof device !== 'string' ||
+      !/^[0-9a-f-]{36}$/i.test(device) ||
       typeof password !== 'string' ||
       password.trim().length < 10 ||
       new TextEncoder().encode(password).length > 72
@@ -21,13 +23,15 @@ Deno.serve(async (req: Request) => {
       return reply(400)
     const url = Deno.env.get('SUPABASE_URL')!
     const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const ip =
-      req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown'
-    const hash = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(key + ':signup:' + ip),
-    )
-    const fingerprint = Array.from(new Uint8Array(hash)).join('-')
+    const ip = req.headers.get('cf-connecting-ip')?.trim() ||
+      req.headers.get('x-forwarded-for')?.split(',')[0].trim()
+    if (!ip) return reply(503)
+    const fingerprint = async (value: string) => {
+      const hash = await crypto.subtle.digest(
+        'SHA-256', new TextEncoder().encode(key + ':signup:' + value),
+      )
+      return Array.from(new Uint8Array(hash)).join('-')
+    }
     const post = (path: string, data: object) =>
       fetch(url + path, {
         method: 'POST',
@@ -38,16 +42,19 @@ Deno.serve(async (req: Request) => {
         },
         body: JSON.stringify(data),
       })
-    const limit = await post('/rest/v1/rpc/pocket_allow_registration', {
-      fingerprint,
+    const limit = await post('/rest/v1/rpc/pocket_reserve_signup', {
+      d: await fingerprint('device:' + device.toLowerCase()),
+      ip: await fingerprint('ip:' + ip),
     })
     if (!limit.ok) return reply(503)
-    if ((await limit.json()) !== true) return reply(429)
+    const ticket = await limit.json()
+    if (!ticket) return reply(429)
     const id = 'BU-' + crypto.randomUUID().slice(0, 18).toUpperCase()
     const user = await post('/auth/v1/admin/users', {
       email: id.toLowerCase() + '@players.invalid',
       password,
       email_confirm: true,
+      app_metadata: { signup_ticket: ticket },
     })
     if (!user.ok) return reply(user.status === 422 ? 422 : 503)
     return reply(201, { id })

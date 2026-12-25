@@ -24,12 +24,14 @@ export function GameID({ back }: { back: () => void }) {
           )
         if (password !== repeat)
           return setMessage('비밀번호가 일치하지 않습니다.')
+        const device = localStorage.getItem('bu.signup.device') || crypto.randomUUID()
+        localStorage.setItem('bu.signup.device', device)
         const { data, error } = await client.functions.invoke('game-register', {
-          body: { password },
+          body: { password, device },
         })
         if (error?.context?.status === 429)
           return setMessage(
-            '가입 시도가 많습니다. 한 시간 후 다시 시도해 주세요.',
+            '가입 한도에 도달했습니다. 기존 ID로 로그인하거나 나중에 다시 시도해 주세요.',
           )
         if (error?.context?.status === 422)
           return setMessage('다른 비밀번호를 사용해 주세요.')
@@ -103,7 +105,9 @@ export function GameID({ back }: { back: () => void }) {
         <>
           {signup ? (
             <>
-              <strong>게임 ID 만들기</strong>
+              <strong>체험용 게임 ID 만들기</strong>
+              <small>플레이와 저장이 가능합니다. 랭킹·결제·거래는 카카오 또는 구글 연결이 필요합니다.</small>
+              <small>24시간 동안 브라우저당 1개, 같은 IP에서 5개까지 가입할 수 있습니다. 탈퇴한 브라우저에서는 7일 후 재가입할 수 있습니다.</small>
               <small>
                 비밀번호를 등록하면 ID가 자동 발급됩니다. 이메일 없이 가입하므로
                 분실 시 계정을 복구할 수 없습니다.

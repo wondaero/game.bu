@@ -44,7 +44,11 @@ export function Account() {
       queryParams:
         provider === 'kakao' ? { scope: 'profile_nickname' } : undefined,
     }
-    const result = user?.is_anonymous
+    if (user && !(await flush())) {
+      setMessage('저장 동기화 후 다시 연결해 주세요.')
+      return
+    }
+    const result = user
       ? await client.auth.linkIdentity({ provider, options })
       : await client.auth.signInWithOAuth({ provider, options })
     if (result.error) throw result.error
@@ -61,16 +65,17 @@ export function Account() {
               : '로그인됨 · ' + (user.email ?? user.app_metadata.provider)
           : '처음 로그인하면 이 기기의 진행 상황으로 시작합니다. 기존 계정은 서버 기록을 불러옵니다.'}
       </p>
-      {(!user || user.is_anonymous) && (
-        <>
-          <button disabled={busy} onClick={() => run(() => oauth('kakao'))}>
-            카카오 {user ? '연결' : '로그인'}
-          </button>
-          <button disabled={busy} onClick={() => run(() => oauth('google'))}>
-            Google {user ? '연결' : '로그인'}
-          </button>
-        </>
+      {user && !user.identities?.some(i => ['google','kakao'].includes(i.provider)) && (
+        <p>체험 계정 · 플레이와 저장 가능<br />랭킹·결제·거래는 소셜 계정 연결이 필요합니다.</p>
       )}
+      {(['kakao', 'google'] as const).map(provider => {
+        const linked = user?.identities?.some(i => i.provider === provider)
+        return <button key={provider} disabled={busy || linked}
+          onClick={() => run(() => oauth(provider))}>
+          {provider === 'kakao' ? '카카오' : 'Google'} {linked ? '연결됨' : user ? '연결' : '로그인'}
+        </button>
+      })}
+      {user && <small>다른 게임 계정에서 이미 사용 중인 로그인 수단은 연결할 수 없습니다.</small>}
       {!user && (
         <button disabled={busy} onClick={() => setDirect(true)}>
           게임 ID 로그인 · 가입
