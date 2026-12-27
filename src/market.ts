@@ -60,7 +60,7 @@ export const benefit = (i: number) =>
 export function quote(p: Product, r: number) {
   const chance = Math.max(
     0.01,
-    Math.round(p.p * 100 - (p.f === 1 ? 0 : penalty(r))) / 100,
+    Math.round(p.p * 10000 - (p.f === 1 ? 0 : penalty(r) * 100)) / 10000,
   )
   const tags = labels({ ...p, p: chance })
   return { ...p, p: chance, tags, name: tags.map((i) => badges[i]).join(' · ') }
@@ -71,7 +71,7 @@ export type Offer = Product & {
   taken: number
   joined: boolean
 }
-export const capacities = [0, 1, 3, 5, 10, 30, 5, 10, 30, 0]
+export const capacities = [0, 1, 3, 5, 10, 30, 5, 10, 30, 0, 10, 10, 10, 10, 10, 5, 30, 3, 0, 5, 10, 3, 1, 1, 30, 5, 10, 0]
 export function offer(lane: number, key: string, random = Math.random): Offer {
   const pick = (n: number) => Math.floor(random() * n)
   const capacity = capacities[lane]
@@ -112,7 +112,7 @@ export function bounds(p: Product, cash: number) {
   const fixed = p.ratio
     ? Math.max(1, Math.floor((cash * p.ratio) / 100))
     : undefined
-  return [fixed ?? p.min, Math.min(cash, fixed ?? p.max ?? cash)]
+  return [fixed ?? p.min, Math.min(cash, fixed ?? p.max ?? (p.lower ? Math.floor(cash / 2) : cash))]
 }
 export const tickets = [5, 8, 12, 20, 20, 10, 12, 8, 4, 1].map((weight, i) => ({
   weight,
@@ -125,4 +125,65 @@ export function draw(s: State, roll = Math.random()) {
   const index = tickets.findIndex((t) => (n -= t.weight) < 0)
   if (index >= 0) s.wallet.push(index)
   return index
+}
+
+// Positions are persistent save IDs and shared market lanes. Append new items only.
+export const businesses = [
+  '돌멩이 판매 사업', '모기 퇴치 사업', '공기 판매 사업', '대신 잠자기 사업',
+  '미래 예측 사업', '꿈 판매 사업', '구름 판매 사업', '잃어버린 양말 찾기 사업',
+  '위조지폐 수수료 사업', '만능 환승 사업',
+  '실전무술 눈싸움 학원', '실전무술 베개싸움 학원', '실전무술 물총싸움 학원',
+  '실전무술 닭싸움 학원', '실전무술 가위바위보 학원',
+  '정부 지원 연금술 사업', '무인 콘서트 사업', '비행기 암표 판매 사업', '스마트껌 판매 사업',
+]
+export const research = [
+  '공룡 복원 연구', '투명인간 연구', '순간이동 연구', '무한동력 연구',
+  '시간여행 연구', '동물 언어 번역 연구', '기억 삭제 연구', '사랑의 묘약 연구', '공중부양 연구',
+]
+export const catalog = [...businesses, ...research]
+
+export function description(kind: number, level: number) {
+  if (kind === 2) {
+    if (level >= 18) return '은하계 공기 수출'
+    if (level >= 15) return '오존층 분양·판매'
+    if (level >= 10) return 'K-공기 해외 수출'
+    return '동네 공기부터 전국의 맑은 공기까지 봉지에 담아 판매합니다.'
+  }
+  if (kind === 9) return '버스·지하철·택시·기차·비행기·배를 한 장의 교통카드로 환승합니다.'
+  if (kind === 16) return '가수 없이 관객들의 떼창으로 완성하는 콘서트입니다.'
+  return ''
+}
+
+export const maxLevel = 20
+export const winsPerLevel = 3
+export function unlocked(s: State, kind: number) {
+  return Math.min(maxLevel, 1 + Math.floor((s.wins?.[kind] ?? 0) / winsPerLevel))
+}
+
+// Spread adjacent lanes across the random sequence, keeping a common market per round.
+export function sharedOffer(round: number, lane: number) {
+  let seed = Math.imul(round * capacities.length + lane, 0x9e3779b1)
+  seed = Math.imul(seed ^ (seed >>> 16), 0x85ebca6b)
+  seed ^= seed >>> 13
+  return offer(lane, round + '-' + lane, () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
+}
+
+export function levelOffer(base: Offer, _round: number, s: State, r: number, selected?: number) {
+  const kind = base.id - 1
+  const top = unlocked(s, kind)
+  const level = selected ?? top
+  if (!Number.isInteger(level) || level < 1 || level > top) throw RangeError('잠긴 레벨')
+  const lower = level < top
+  // Preserve expected payout before applying wealth and lower-level penalties.
+  const chance = Math.max(0.01, Math.round(base.p * 10000 * 0.9 ** (level - 1)) / 10000)
+  const multiple = Math.round((base.f + (base.m - base.f) * base.p / chance) * 100) / 100
+  const priced = quote({
+    ...base, kind, level, lower, p: chance,
+    m: lower ? (multiple - 1) / 2 + 1 : multiple,
+    time: lower ? base.time * 2 : base.time,
+    max: lower && base.max ? Math.floor(base.max / 2) : base.max,
+    ratio: lower && base.ratio ? base.ratio / 2 : base.ratio,
+  }, r)
+  return { ...base, ...priced, kind, level, lower, top, name: catalog[kind] + ' Lv.' + level }
 }

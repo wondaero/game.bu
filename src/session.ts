@@ -7,10 +7,13 @@ import {
   type State,
   type Product,
 } from './engine'
-import { rank } from './market'
+import { catalog, rank } from './market'
 
 function decode(raw: string) {
   const s: State = JSON.parse(raw)
+  // Keep earned levels in their original slots and initialize only the eight new slots.
+  if (Array.isArray(s.wins) && s.wins.length === 20)
+    s.wins.push(...Array(catalog.length - 20).fill(0))
   const nonnegative = (v: number) => Number.isFinite(v) && v >= 0
   const product = (p: Product) =>
     typeof p.name === 'string' &&
@@ -43,6 +46,8 @@ function decode(raw: string) {
           Number.isFinite(x.end) &&
           x.end >= s.now),
     ) &&
+    (s.wins === undefined || (Array.isArray(s.wins) && s.wins.length === catalog.length &&
+      s.wins.every(n => Number.isSafeInteger(n) && n >= 0))) &&
     s.xp.length === c.families.length &&
     s.xp.every(
       (row) => row.length === c.levels.amounts.length && row.every(nonnegative),

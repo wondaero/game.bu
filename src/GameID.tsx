@@ -1,3 +1,4 @@
+import { passwordError } from './password'
 import { useState } from 'react'
 import { client } from './cloud'
 
@@ -15,15 +16,8 @@ export function GameID({ back }: { back: () => void }) {
     setBusy(true)
     try {
       if (signup && !issued) {
-        if (
-          password.trim().length < 10 ||
-          new TextEncoder().encode(password).length > 72
-        )
-          return setMessage(
-            '비밀번호는 10자 이상, 72바이트 이하로 입력해 주세요.',
-          )
-        if (password !== repeat)
-          return setMessage('비밀번호가 일치하지 않습니다.')
+        const invalid = passwordError(password, repeat)
+        if (invalid) return setMessage(invalid)
         const device = localStorage.getItem('bu.signup.device') || crypto.randomUUID()
         localStorage.setItem('bu.signup.device', device)
         const { data, error } = await client.functions.invoke('game-register', {
@@ -31,7 +25,7 @@ export function GameID({ back }: { back: () => void }) {
         })
         if (error?.context?.status === 429)
           return setMessage(
-            '가입 한도에 도달했습니다. 기존 ID로 로그인하거나 나중에 다시 시도해 주세요.',
+            '가입 한도에 도달했습니다. 통신사나 공용 Wi-Fi에서 IP를 공유하면 처음 가입해도 제한될 수 있습니다. 기존 ID나 카카오·Google로 로그인하거나 나중에 다시 시도해 주세요.',
           )
         if (error?.context?.status === 422)
           return setMessage('다른 비밀번호를 사용해 주세요.')
@@ -149,6 +143,9 @@ export function GameID({ back }: { back: () => void }) {
             </label>
           )}
         </>
+      )}
+      {!signup && (
+        <small>비밀번호를 잊으셨나요? 이미 연결한 카카오·Google로 로그인하면 기존 기록을 이용할 수 있습니다. 게임 ID만으로는 비밀번호를 재설정할 수 없습니다.</small>
       )}
       <div role="status">{message}</div>
       <button type="submit" className="yellow" disabled={busy}>

@@ -25,5 +25,13 @@ begin
  perform public.pocket_market(k,(result->>'revision')::uuid,'{}');
  raise exception 'duplicate';
  exception when unique_violation then null;end;
+ if jsonb_array_length(result->'lanes') <> 28 then raise exception 'wrong size'; end if;
+ k := (result->>'round') || '-27';
+ result := public.pocket_market(k,(result->>'revision')::uuid,'{}');
+ assert (result->'lanes'->27->>'joined')::boolean;
+ begin
+ perform public.pocket_market((result->>'round') || '-28',(result->>'revision')::uuid,'{}');
+ raise exception 'accepted unknown lane';
+ exception when others then if sqlerrm <> 'closed' then raise; end if; end;
 end $$;
 rollback;

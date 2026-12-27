@@ -1,3 +1,4 @@
+import { Install } from './Install'
 import { Account } from './Account'
 import { useEffect, useRef, useReducer, useState } from 'react'
 import { config as c } from './config'
@@ -27,7 +28,11 @@ import {
   rank,
   ranks,
   penalty,
-  quote,
+  businesses,
+  description,
+  levelOffer,
+  maxLevel,
+  winsPerLevel,
   type Offer,
 } from './market'
 import { game, owner, nickname, syncStatus, hasConflict } from './cloud'
@@ -91,7 +96,7 @@ function Details({ p }: { p: Product }) {
         <strong>{pct(p.p)}</strong>
       </div>
       <div className="returns">
-        <span>성공 ×{p.m.toFixed(2)}</span>
+        <span>성공 ×{Number(p.m.toFixed(3))}</span>
         <span>실패 ×{p.f.toFixed(2)}</span>
       </div>
     </>
@@ -100,6 +105,8 @@ function Details({ p }: { p: Product }) {
 export default function Pocket() {
   const [, render] = useReducer((x) => x + 1, 0)
   const [panel, open] = useState<string | Offer>('')
+  const [category, filterBy] = useState('전체')
+  const [selected, selectLevel] = useState<number>()
   const [amount, set] = useState('')
   const [seen, read] = useState(game.state.history[0]?.id ?? 0)
   const s = game.state
@@ -154,16 +161,21 @@ export default function Pocket() {
 
   const r = rank(assets(s))
   const sets = counts(s)
+  const round = exchange.expires / 7200000 - 1
   const listings = exchange.items
     .filter((x) => !x.joined)
-    .map((x) => ({ ...x, ...quote(x, r) }))
-  const p =
-    typeof panel === 'object'
-      ? (listings.find((v) => v.key === panel.key) ?? panel)
-      : null
+    .map((x) => levelOffer(x, round, s, r))
+  const visibleItems = listings.filter(item =>
+    category === '전체' || (item.kind < businesses.length ? '사업' : '연구') === category)
+  const base = typeof panel === 'object'
+    ? exchange.items.find(x => x.key === panel.key && !x.joined)
+    : undefined
+  const p = base ? levelOffer(base, round, s, r, selected) : null
   const value = p?.ratio ? bounds(p, s.cash)[0] : +amount
   const unavailable = !p
     ? ''
+    : bounds(p, s.cash)[1] < p.min
+      ? '투자 한도가 최소 금액보다 작습니다'
     : exchange.busy
       ? '참여 중…'
       : !listings.some((x) => x.key === p.key)
@@ -325,7 +337,7 @@ export default function Pocket() {
       <section id="market">
         <h2>
           <Icon name="market" />
-          투자 시장 <small>{listings.length}</small>
+          투자 시장 <small>{visibleItems.length}</small>
           <span className="timer">
             <Icon name="clock" />
             {exchange.expires
@@ -346,8 +358,15 @@ export default function Pocket() {
         {exchange.expires > 0 && !listings.length && (
           <p>모두 참여했습니다. 다음 교체를 기다려 주세요.</p>
         )}
+        <div className="market-tabs" role="group" aria-label="상품 분류">
+          {['전체', '사업', '연구'].map(label => (
+            <button key={label} aria-pressed={label === category}
+              onClick={() => filterBy(label)}>{label}</button>
+          ))}
+        </div>
+        {!!listings.length && !visibleItems.length && <p>현재 참여 가능한 {category} 상품이 없습니다.</p>}
         <div className="grid">
-          {listings.map((item) => {
+          {visibleItems.map((item) => {
             const lock = bounds(item, s.cash)[0] > s.cash
             return (
               <button
@@ -356,9 +375,11 @@ export default function Pocket() {
                 onClick={() => {
                   exchange.clear()
                   set(String(bounds(item, s.cash)[0]))
+                  selectLevel(undefined)
                   open(item)
                 }}
               >
+                <strong>{item.name}</strong>
                 <div className="chips">
                   {item.tags.map((i) => (
                     <b
@@ -400,6 +421,7 @@ export default function Pocket() {
         </div>
       </section>
       <footer>
+        <Install />
         화면이 보이는 동안에만 시간이 흐릅니다.
         <br />
         <small>빌드 {import.meta.env.VITE_BUILD_ID}</small>
@@ -413,21 +435,39 @@ export default function Pocket() {
             onClick={(e) => e.stopPropagation()}
           >
             <h2>
-              {p ? p.name : String(panel)}
+              {p ? p.name : typeof panel === 'object' ? '마감된 상품입니다' : panel}
               <button aria-label="닫기" onClick={close}>
                 ✕
               </button>
             </h2>
             {panel === '계정' && <Account />}
             {panel === '투자 상세' && <Rush index={slot} close={close} />}
-            {p && (
+            {p && base && (
               <>
+                <label className="line">
+                  투자 레벨
+                  <select value={p.level} disabled={exchange.busy} onChange={e => {
+                    const level = Number(e.target.value)
+                    const next = levelOffer(base, round, s, r, level)
+                    selectLevel(level)
+                    set(String(bounds(next, s.cash)[0]))
+                  }}>
+                    {Array.from({ length: p.top }, (_, i) => p.top - i).map(lv =>
+                      <option key={lv} value={lv}>Lv.{lv}{lv === p.top ? ' · 최고' : ''}</option>)}
+                  </select>
+                </label>
+                {description(p.kind, p.level) && <p>{description(p.kind, p.level)}</p>}
+                <small>{p.top === maxLevel ? '최대 레벨 달성' :
+                  '다음 레벨까지 성공 ' + (winsPerLevel - (s.wins?.[p.kind] ?? 0) % winsPerLevel) + '회'}</small>
+                {p.lower && <aside>하위 레벨 · 성공 순수익과 투자 한도는 절반, 시간은 2배입니다.</aside>}
+                <div className="chips">{p.tags.map(i => <b key={i} className={'kind' + Math.floor(i / 5)}>{badges[i]}</b>)}</div>
                 <p>
                   {p.capacity ? p.capacity + '명 한정' : '인원 무제한'} ·{' '}
                   {time(p.time)} ·{' '}
                   {p.limit ? '일반 50% · 쿠폰 포함 최대 65%' : '시간 조작 불가'}
                 </p>
                 <Details p={p} />
+                <small>현재 최대 {money(bounds(p, s.cash)[1])}</small>
                 {exchange.error && <aside>{exchange.error}</aside>}
                 <details className="more">
                   <summary>뱃지별 세트 효과 보기</summary>

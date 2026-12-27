@@ -1,8 +1,10 @@
 import { config as c } from './config.ts'
-import { bounds, counts, effect, rank, tickets } from './market.ts'
+import { catalog, unlocked, bounds, counts, effect, rank, tickets } from './market.ts'
 const { market: M, levels: L } = c
 export type Product = {
   id: number
+  kind?: number
+  lower?: boolean
   tags?: number[]
   max?: number
   ratio?: number
@@ -49,6 +51,7 @@ export type State = {
   last: number
   market: Product[]
   slots: (Investment | null)[]
+  wins?: number[]
   xp: number[][]
   history: Result[]
 }
@@ -240,6 +243,10 @@ export function advance(s: State, minutes: number) {
         success = random(s) < terms.p
       const paid = Math.round(amount * (success ? terms.m : p.f))
       s.cash += paid
+      if (p.kind !== undefined && success) {
+        const wins = s.wins ??= Array(catalog.length).fill(0)
+        wins[p.kind] = (wins[p.kind] ?? 0) + 1
+      }
       if (!p.tags && p.level <= goals().length)
         s.xp[p.family][p.level - 1] += L.byCount ? 1 : amount
       s.history.unshift({ id: ++s.serial, name: p.name, amount, paid, success })
@@ -376,6 +383,8 @@ export function canPlace(s: State, p: Product, amount: number) {
   const [lo, hi] = bounds(p, s.cash)
   return (
     !!p.tags &&
+    (p.kind === undefined || (Number.isInteger(p.level) && p.level >= 1 &&
+      p.level <= unlocked(s, p.kind) && p.lower === (p.level < unlocked(s, p.kind)))) &&
     !s.recover &&
     s.slots.includes(null) &&
     Number.isSafeInteger(amount) &&

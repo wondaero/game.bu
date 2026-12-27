@@ -1,7 +1,7 @@
 import { client, game, owner, joinCloud } from './cloud'
 import type { State } from './engine'
 import { useEffect, useState, useRef } from 'react'
-import { capacities, offer, type Offer } from './market'
+import { capacities, offer, sharedOffer, type Offer } from './market'
 type Listing = {
   remaining?: number
   items: Offer[]
@@ -16,10 +16,7 @@ function shared(data: {
   const expires = (data.round + 1) * 7200000
   const items = data.lanes
     .map((lane, i) => {
-      let seed = data.round * 10 + i
-      const random = () =>
-        (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-      return { ...offer(i, data.round + '-' + i, random), ...lane }
+      return { ...sharedOffer(data.round, i), ...lane }
     })
     .filter((x) => !x.capacity || x.taken < x.capacity)
   return { items, expires, remaining: (expires - data.now) / 60000 }
@@ -57,7 +54,7 @@ export function useExchange(paused = false) {
       const expires = (Math.floor(Date.now() / 7200000) + 1) * 7200000
       const saved = JSON.parse(localStorage.getItem('local-offers') || 'null')
       result =
-        saved?.expires === expires
+        saved?.expires === expires && saved.items?.length === capacities.length
           ? saved
           : {
               expires,

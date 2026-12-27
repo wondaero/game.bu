@@ -1,3 +1,4 @@
+import { Install } from './Install'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './pocket.css'
@@ -21,6 +22,7 @@ startCloud()
               </div>
               <div className="welcome-body">
                 <h1>부: 100원으로 어디까지?</h1>
+                <Install />
                 {owner ? <Nickname /> : <Account />}
               </div>
             </div>

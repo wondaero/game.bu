@@ -45,7 +45,7 @@ test('five actual claims win, duplicate and expired keys rejected, replacement p
   assert.equal(results.filter((r) => r.ok).length, 4)
   assert.equal((await join(cookies[1])).status, 409)
   const after = await (await fetch(url)).json()
-  assert.equal(after.items.length, 10)
+  assert.equal(after.items.length, 28)
   assert(!after.items.some((v) => v.key === key))
 })
 test('four constraints, wealth penalty, safe exemption, three independent sets', () => {

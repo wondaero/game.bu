@@ -967,3 +967,42 @@ body:has(.night-clock) {
   display: block;
   margin-top: 6px;
 }
+
+.install {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.install:not(:empty) {
+  margin: 12px auto;
+}
+.install summary {
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+.install p {
+  background: var(--yellow);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.market-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.market-tabs button {
+  flex: 1;
+  border: var(--line);
+  border-radius: 12px;
+  padding: 10px;
+}
+.market-tabs [aria-pressed="true"] {
+  background: var(--yellow);
+  font-weight: 800;
+}
+.grid .card > strong {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

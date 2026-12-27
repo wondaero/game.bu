@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js'
+import { changePassword } from './password'
 import { adUnit, rewardedAd } from './reward'
 import { adjectives, nouns } from './words'
 import { GameID } from './GameID'
@@ -84,6 +86,45 @@ export function Account() {
       {user && (
         <>
           <Nickname />
+          {user.email?.endsWith('@players.invalid') && (
+            <details key={user.id}>
+              <summary>게임 ID 비밀번호 변경</summary>
+              <form className="nickname" onSubmit={event => {
+                event.preventDefault()
+                const form = event.currentTarget
+                const fields = new FormData(form)
+                const email = user.email
+                if (busy || !email) return
+                void run(async () => {
+                  game.sync()
+                  game.save()
+                  if (!await flush()) return setMessage('저장 동기화 후 다시 시도해 주세요.')
+                  const isolated = createClient(
+                    import.meta.env.VITE_SUPABASE_URL,
+                    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+                    { auth: { persistSession: false, autoRefreshToken: false,
+                      detectSessionInUrl: false, storageKey: crypto.randomUUID() } },
+                  )
+                  const error = await changePassword(isolated.auth, { id: user.id, email },
+                    String(fields.get('current')), String(fields.get('password')), String(fields.get('repeat')))
+                  form.reset()
+                  if (error) return setMessage(error)
+                  alert('비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.')
+                  if (!client) return
+                  const session = await client.auth.getSession()
+                  if (session.data.session?.user.id !== user.id) return
+                  const logout = await client.auth.signOut({ scope: 'local' })
+                  if (logout.error) setMessage('변경 완료 · 직접 로그아웃해 주세요.')
+                })
+              }}>
+                <small>변경 후 다시 로그인해야 합니다. 게임 ID를 먼저 보관해 주세요.</small>
+                <label>현재 비밀번호<input required name="current" type="password" autoComplete="current-password" /></label>
+                <label>새 비밀번호<input required name="password" type="password" autoComplete="new-password" /></label>
+                <label>새 비밀번호 확인<input required name="repeat" type="password" autoComplete="new-password" /></label>
+                <button disabled={busy} type="submit">변경 후 로그아웃</button>
+              </form>
+            </details>
+          )}
           <p>
             {syncStatus() || '계정 기록 불러옴'} · 한 기기에서 플레이해 주세요.
             로그아웃하면 로그인 화면으로 돌아갑니다.

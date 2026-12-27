@@ -10,6 +10,7 @@ const types = {
   '.js': 'text/javascript',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
 }
 createServer((req, res) =>
   market(req, res, async () => {
@@ -21,7 +22,7 @@ createServer((req, res) =>
           ? '/city/index.html'
           : path
     if (
-      !/^\/(index\.html|favicon\.svg|city\/[a-z]+\.(html|js|css|png)|assets\/[\w.-]+\.(css|js|svg))$/.test(
+      !/^\/(index\.html|favicon\.svg|bu\.svg|bu-(180|192|512)\.png|manifest\.webmanifest|sw\.js|city\/[a-z]+\.(html|js|css|png)|assets\/[\w.-]+\.(css|js|svg))$/.test(
         file,
       )
     ) {
