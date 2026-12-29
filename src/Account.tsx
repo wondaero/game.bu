@@ -55,7 +55,8 @@ export function Account() {
       : await client.auth.signInWithOAuth({ provider, options })
     if (result.error) throw result.error
   }
-  if (direct && !user) return <GameID back={() => setDirect(false)} />
+  const privacy = <a className="privacy-link" href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a>
+  if (direct && !user) return <><GameID back={() => setDirect(false)} />{privacy}</>
   return (
     <div className="account">
       <p>
@@ -160,6 +161,7 @@ export function Account() {
         </>
       )}
       <p role="status">{busy ? '처리 중…' : message}</p>
+      {privacy}
     </div>
   )
 }

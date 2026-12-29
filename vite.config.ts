@@ -10,6 +10,7 @@ const revision =
 const buildId = revision?.match(/^[a-f0-9]{7}/i)?.[0] ?? 'local'
 
 export default defineConfig({
+  build: { rollupOptions: { input: ["index.html", "privacy.html"] } },
   define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId) },
   server: {
     fs: {

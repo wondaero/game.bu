@@ -1006,3 +1006,12 @@ body:has(.night-clock) {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+
+.privacy-link {
+  display: block;
+  padding: 11px 0;
+  text-align: center;
+  color: #364968;
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
