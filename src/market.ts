@@ -1,3 +1,4 @@
+import { profiles } from './economy.ts'
 import type { Product, State } from './engine.ts'
 
 export const ranks = [
@@ -60,7 +61,7 @@ export const benefit = (i: number) =>
 export function quote(p: Product, r: number) {
   const chance = Math.max(
     0.01,
-    Math.round(p.p * 10000 - (p.f === 1 ? 0 : penalty(r) * 100)) / 10000,
+    Math.round(p.p * 10000 - (p.f === 1 ? 0 : penalty(r) * 100 * Math.min(1, p.p / 0.6))) / 10000,
   )
   const tags = labels({ ...p, p: chance })
   return { ...p, p: chance, tags, name: tags.map((i) => badges[i]).join(' · ') }
@@ -73,22 +74,12 @@ export type Offer = Product & {
 }
 export const capacities = [0, 1, 3, 5, 10, 30, 5, 10, 30, 0, 10, 10, 10, 10, 10, 5, 30, 3, 0, 5, 10, 3, 1, 1, 30, 5, 10, 0]
 export function offer(lane: number, key: string, random = Math.random): Offer {
-  const pick = (n: number) => Math.floor(random() * n)
   const capacity = capacities[lane]
-  const rare = capacity > 0 && capacity <= 5
-  const time = [2, 4, 10, 20, 30, 60, 90, 120, 180, 360, 720][pick(11)]
-  const p = lane === 0 ? 0.9 : (8 + pick(89)) / 100
-  const f = lane === 0 || pick(5) === 0 ? 1 : (10 + pick(80)) / 100
-  const profit =
-    (1 - p) * (1 - f) +
-    0.03 +
-    Math.sqrt(time / 60) * (0.04 + random() * 0.16) * (rare ? 1.5 : 1)
-  const m = 1 + Math.round((100 * profit) / p) / 100
-  const kind = lane === 0 ? 0 : pick(4)
-  const base = (2 + pick(89)) * 10 ** pick(lane > 5 ? 9 : 2)
-  const min = lane === 0 ? 1 + pick(50) : kind === 0 || kind === 2 ? base : 1
-  const max = kind === 1 || kind === 2 ? base * (2 + pick(9)) : undefined
-  const ratio = kind === 3 ? 1 + pick(100) : undefined
+  const [success, payout, refund, time, min, max] = profiles[lane]
+  const p = success / 100
+  const f = refund / 100
+  // Two-hour quotes fluctuate within 2% of the product's base profit.
+  const m = 1 + Math.round((payout - 1) * (0.98 + random() * 0.04) * 100) / 100
   return {
     key,
     capacity,
@@ -100,7 +91,6 @@ export function offer(lane: number, key: string, random = Math.random): Offer {
     name: '',
     min,
     max,
-    ratio,
     time,
     p,
     m,
@@ -169,7 +159,7 @@ export function sharedOffer(round: number, lane: number) {
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
 }
 
-export function levelOffer(base: Offer, _round: number, s: State, r: number, selected?: number) {
+export function levelOffer(base: Offer, _round: number, s: State, r: number, selected?: number, change = 0) {
   const kind = base.id - 1
   const top = unlocked(s, kind)
   const level = selected ?? top
@@ -177,12 +167,14 @@ export function levelOffer(base: Offer, _round: number, s: State, r: number, sel
   const lower = level < top
   // Preserve expected payout before applying wealth and lower-level penalties.
   const chance = Math.max(0.01, Math.round(base.p * 10000 * 0.9 ** (level - 1)) / 10000)
-  const multiple = Math.round((base.f + (base.m - base.f) * base.p / chance) * 100) / 100
+  const multiple = base.f + (base.m - base.f) * base.p / chance
+  const profit = Math.round((multiple - 1) * (100 + change) * 5) / 500
+  const ceiling = base.max && Math.floor(base.max * 1.6 ** (level - 1))
   const priced = quote({
     ...base, kind, level, lower, p: chance,
-    m: lower ? (multiple - 1) / 2 + 1 : multiple,
+    m: 1 + profit / (lower ? 2 : 1),
     time: lower ? base.time * 2 : base.time,
-    max: lower && base.max ? Math.floor(base.max / 2) : base.max,
+    max: lower && ceiling ? Math.floor(ceiling / 2) : ceiling,
     ratio: lower && base.ratio ? base.ratio / 2 : base.ratio,
   }, r)
   return { ...base, ...priced, kind, level, lower, top, name: catalog[kind] + ' Lv.' + level }

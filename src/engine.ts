@@ -1,3 +1,4 @@
+import { stages } from './stages.ts'
 import { config as c } from './config.ts'
 import { catalog, unlocked, bounds, counts, effect, rank, tickets } from './market.ts'
 const { market: M, levels: L } = c
@@ -31,6 +32,7 @@ type Investment = {
   cut: number
 }
 type Result = {
+  promotion?: string
   name: string
   amount: number
   paid: number
@@ -243,13 +245,17 @@ export function advance(s: State, minutes: number) {
         success = random(s) < terms.p
       const paid = Math.round(amount * (success ? terms.m : p.f))
       s.cash += paid
-      if (p.kind !== undefined && success) {
+      let promotion
+      if (p.kind !== undefined && success && stages[p.kind]) {
+        const before = unlocked(s, p.kind)
         const wins = s.wins ??= Array(catalog.length).fill(0)
         wins[p.kind] = (wins[p.kind] ?? 0) + 1
+        const after = unlocked(s, p.kind)
+        if (after > before) promotion = 'Lv.' + after + ' · ' + stages[p.kind][after - 1]
       }
       if (!p.tags && p.level <= goals().length)
         s.xp[p.family][p.level - 1] += L.byCount ? 1 : amount
-      s.history.unshift({ id: ++s.serial, name: p.name, amount, paid, success })
+      s.history.unshift({ promotion, id: ++s.serial, name: p.name, amount, paid, success })
       s.history.splice(c.history)
       s.slots[i] = null
     })

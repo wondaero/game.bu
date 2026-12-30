@@ -3,6 +3,7 @@ import type { State } from './engine'
 import { useEffect, useState, useRef } from 'react'
 import { capacities, offer, sharedOffer, type Offer } from './market'
 type Listing = {
+  now?: number
   remaining?: number
   items: Offer[]
   expires: number
@@ -19,7 +20,7 @@ function shared(data: {
       return { ...sharedOffer(data.round, i), ...lane }
     })
     .filter((x) => !x.capacity || x.taken < x.capacity)
-  return { items, expires, remaining: (expires - data.now) / 60000 }
+  return { items, expires, now: data.now, remaining: (expires - data.now) / 60000 }
 }
 export function useExchange(paused = false) {
   const [data, update] = useState<Listing>({ items: [], expires: 0 })
@@ -70,7 +71,7 @@ export function useExchange(paused = false) {
       if (!Array.isArray(result.items)) throw Error()
     }
     if (id === version.current) {
-      update({ ...result, remaining: (result.expires - Date.now()) / 60000 })
+      update({ ...result, now: Date.now(), remaining: (result.expires - Date.now()) / 60000 })
       fail((old) => (old.startsWith('시장 연결') ? '' : old))
     }
     return response.ok
@@ -116,7 +117,7 @@ export function useExchange(paused = false) {
           return fail('이미 참여했거나 교체된 상품입니다.')
         item.joined = true
         localStorage.setItem('local-offers', JSON.stringify(saved))
-        update({ ...saved, remaining: data.remaining })
+        update({ ...saved, now: Date.now(), remaining: data.remaining })
       } else if (!(await request(key)))
         return fail('이미 참여했거나 마감된 상품입니다.')
       commit()

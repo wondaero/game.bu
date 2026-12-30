@@ -1,3 +1,6 @@
+import { edition, issueDay, signed } from './economy'
+import { stages } from './stages'
+import { Paper } from './Paper'
 import { Install } from './Install'
 import { Account } from './Account'
 import { useEffect, useRef, useReducer, useState } from 'react'
@@ -105,6 +108,8 @@ function Details({ p }: { p: Product }) {
 export default function Pocket() {
   const [, render] = useReducer((x) => x + 1, 0)
   const [panel, open] = useState<string | Offer>('')
+  const [query, search] = useState('')
+  const [order, sortBy] = useState('기본순')
   const [category, filterBy] = useState('전체')
   const [selected, selectLevel] = useState<number>()
   const [amount, set] = useState('')
@@ -162,15 +167,31 @@ export default function Pocket() {
   const r = rank(assets(s))
   const sets = counts(s)
   const round = exchange.expires / 7200000 - 1
+  const day = issueDay(exchange.now ?? 0)
+  const issue = edition(day)
+  const priceFor = (item: Offer, lv?: number) =>
+    levelOffer(item, round, s, r, lv, issue.changes[item.id - 1].total)
   const listings = exchange.items
     .filter((x) => !x.joined)
-    .map((x) => levelOffer(x, round, s, r))
+    .map(x => priceFor(x))
   const visibleItems = listings.filter(item =>
-    category === '전체' || (item.kind < businesses.length ? '사업' : '연구') === category)
+    (category === '전체' || (item.kind < businesses.length ? '사업' : '연구') === category) &&
+    (item.name + stages[item.kind][item.level - 1]).replaceAll(' ', '').toLowerCase()
+      .includes(query.replaceAll(' ', '').toLowerCase()))
+    .sort((a, b) => {
+      switch (order) {
+        case '성공률순': return b.p - a.p
+        case '배수순': return b.m - a.m
+        case '짧은 시간순': return a.time - b.time
+        case '최소 금액순': return a.min - b.min
+        case '호재순': return issue.changes[b.kind].total - issue.changes[a.kind].total
+        default: return a.kind - b.kind
+      }
+    })
   const base = typeof panel === 'object'
     ? exchange.items.find(x => x.key === panel.key && !x.joined)
     : undefined
-  const p = base ? levelOffer(base, round, s, r, selected) : null
+  const p = base ? priceFor(base, selected) : null
   const value = p?.ratio ? bounds(p, s.cash)[0] : +amount
   const unavailable = !p
     ? ''
@@ -251,7 +272,7 @@ export default function Pocket() {
       </section>
       <div className="perks">
         <button onClick={() => open('뱃지 도감')}>
-          ★ {ranks[r]} · 위험 투자 −{penalty(r)}%p
+          ★ {ranks[r]} · 위험 투자 최대 −{penalty(r)}%p
         </button>
         <button onClick={() => open('절전 모드')}>☾ 절전</button>
         <button onClick={() => open('시간 쿠폰')}>
@@ -358,13 +379,22 @@ export default function Pocket() {
         {exchange.expires > 0 && !listings.length && (
           <p>모두 참여했습니다. 다음 교체를 기다려 주세요.</p>
         )}
+        {exchange.now !== undefined && <Paper day={day} />}
+        <div className="market-tools">
+          <input type="search" aria-label="상품 검색" placeholder="상품·성장 단계 검색"
+            value={query} onChange={e => search(e.target.value)} />
+          <select aria-label="상품 정렬" value={order} onChange={e => sortBy(e.target.value)}>
+            {['기본순','성공률순','배수순','짧은 시간순','최소 금액순','호재순'].map(o =>
+              <option key={o}>{o}</option>)}
+          </select>
+        </div>
         <div className="market-tabs" role="group" aria-label="상품 분류">
           {['전체', '사업', '연구'].map(label => (
             <button key={label} aria-pressed={label === category}
               onClick={() => filterBy(label)}>{label}</button>
           ))}
         </div>
-        {!!listings.length && !visibleItems.length && <p>현재 참여 가능한 {category} 상품이 없습니다.</p>}
+        {!!listings.length && !visibleItems.length && <p>조건에 맞는 상품이 없습니다.</p>}
         <div className="grid">
           {visibleItems.map((item) => {
             const lock = bounds(item, s.cash)[0] > s.cash
@@ -380,6 +410,7 @@ export default function Pocket() {
                 }}
               >
                 <strong>{item.name}</strong>
+                <small className="stage">{stages[item.kind][item.level - 1]} · 순수익 {signed(issue.changes[item.kind].total)}</small>
                 <div className="chips">
                   {item.tags.map((i) => (
                     <b
@@ -448,7 +479,7 @@ export default function Pocket() {
                   투자 레벨
                   <select value={p.level} disabled={exchange.busy} onChange={e => {
                     const level = Number(e.target.value)
-                    const next = levelOffer(base, round, s, r, level)
+                    const next = priceFor(base, level)
                     selectLevel(level)
                     set(String(bounds(next, s.cash)[0]))
                   }}>
@@ -456,6 +487,10 @@ export default function Pocket() {
                       <option key={lv} value={lv}>Lv.{lv}{lv === p.top ? ' · 최고' : ''}</option>)}
                   </select>
                 </label>
+                <p className="stage" key={p.level}>{stages[p.kind][p.level - 1]}</p>
+                <p>오늘의 순수익 {signed(issue.changes[p.kind].total)} 반영 ·
+                  경기 {signed(issue.changes[p.kind].cycle)} / 계절 {signed(issue.changes[p.kind].seasonal)} /
+                  뉴스 {signed(issue.changes[p.kind].news)} / 특집 {signed(issue.changes[p.kind].event)}</p>
                 {description(p.kind, p.level) && <p>{description(p.kind, p.level)}</p>}
                 <small>{p.top === maxLevel ? '최대 레벨 달성' :
                   '다음 레벨까지 성공 ' + (winsPerLevel - (s.wins?.[p.kind] ?? 0) % winsPerLevel) + '회'}</small>
@@ -555,7 +590,7 @@ export default function Pocket() {
               (s.history.length ? (
                 s.history.map((x) => (
                   <p key={x.id} className="line">
-                    {x.name} {money(x.amount)}
+                    {x.name} {money(x.amount)} {x.promotion}
                     <b>
                       {x.success ? '성공' : '실패'} · {money(x.paid)} 수령
                     </b>
@@ -614,6 +649,7 @@ export default function Pocket() {
         >
           {results.map((x) => (
             <div key={x.id}>
+              {x.promotion && <strong className="promotion">★ 성장! {x.promotion}</strong>}
               {x.name} {x.success ? '성공!' : '실패'} · {money(x.paid)} 수령　✕
             </div>
           ))}
