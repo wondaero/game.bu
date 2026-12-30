@@ -14,7 +14,8 @@ const types = {
 }
 createServer((req, res) =>
   market(req, res, async () => {
-    const path = req.url.split('?')[0]
+    const route = req.url.split('?')[0]
+    const path = route === '/privacy' ? '/privacy.html' : route
     const file =
       path === '/'
         ? '/index.html'
@@ -22,7 +23,7 @@ createServer((req, res) =>
           ? '/city/index.html'
           : path
     if (
-      !/^\/(index\.html|favicon\.svg|bu\.svg|bu-(180|192|512)\.png|manifest\.webmanifest|sw\.js|city\/[a-z]+\.(html|js|css|png)|assets\/[\w.-]+\.(css|js|svg))$/.test(
+      !/^\/(index\.html|privacy\.html|favicon\.svg|bu\.svg|bu-(180|192|512)\.png|manifest\.webmanifest|sw\.js|city\/[a-z]+\.(html|js|css|png)|assets\/[\w.-]+\.(css|js|svg))$/.test(
         file,
       )
     ) {

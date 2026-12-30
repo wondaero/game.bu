@@ -2,6 +2,8 @@ import { createClient } from '@supabase/supabase-js'
 import { session } from './session'
 import type { State } from './engine'
 
+const oauthReturn = new URLSearchParams(location.search).has('code')
+export let needsAge = false
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 export const client =
@@ -103,10 +105,30 @@ export async function startCloud() {
   if (error) throw error
   owner = data.session?.user.id ?? ''
   client.auth.onAuthStateChange((event, s) => {
-    if (event !== 'INITIAL_SESSION' && (s?.user.id ?? '') !== owner)
+    if (event !== 'INITIAL_SESSION' && (s?.user.id ?? '') !== owner) {
+      if (owner) game.pause(true)
       location.reload()
+    }
   })
+  const expires = Number(sessionStorage.getItem('bu.age.oauth'))
+  sessionStorage.removeItem('bu.age.oauth')
   if (!owner) return
+  if (data.session?.user.user_metadata?.age14 !== true) {
+    if (oauthReturn && expires > Date.now() &&
+        ['google', 'kakao'].includes(data.session?.user.app_metadata.provider ?? '')) {
+      await confirmAge()
+    } else {
+      needsAge = true
+      return
+    }
+  }
+  // A withdrawal in another tab must not recreate this save on pagehide.
+  window.addEventListener('storage', event => {
+    if (event.key === 'pocket-account-' + owner && event.newValue === null) {
+      game.pause(true)
+      dirty = ''
+    }
+  })
   const profile = await client
     .from('pocket_profiles')
     .select('nickname')
@@ -157,4 +179,36 @@ export async function startCloud() {
     void upload()
   }
   window.setInterval(() => void upload(), 10000)
+}
+
+export async function confirmAge() {
+  if (!client || !owner) throw Error()
+  const { data, error } = await client.auth.updateUser({ data: { age14: true } })
+  if (error || data.user?.id !== owner || data.user.user_metadata.age14 !== true) throw Error()
+}
+
+export async function withdrawAccount() {
+  if (!client || !owner || !confirm(
+    '정말 탈퇴할까요? 로그인 계정과 게임 기록이 영구 삭제되며 되돌릴 수 없습니다. 게임 ID는 이 브라우저에서 7일간 다시 가입할 수 없습니다.',
+  )) return
+  const { data, error } = await client.functions.invoke('game-withdraw', {
+    body: { expected: owner, confirm: true },
+  })
+  if (error || data?.deleted !== true) throw Error()
+  game.pause(true)
+  dirty = ''
+  const pending = 'pocket-pending-' + owner
+  for (const name of Object.keys(localStorage)) {
+    if (name === 'pocket-v1' || name === 'local-offers' || name === 'pocket-account-' + owner ||
+        name === pending || name.startsWith(pending + '-')) localStorage.removeItem(name)
+  }
+  try {
+    await client.auth.signOut({ scope: 'local' })
+  } finally {
+    // Auth may already reject the token after hard deletion.
+    const storageKey = 'sb-' + new URL(url).hostname.split('.')[0] + '-auth-token'
+    if (JSON.parse(localStorage.getItem(storageKey) || 'null')?.user?.id === owner)
+      localStorage.removeItem(storageKey)
+    location.replace('/')
+  }
 }

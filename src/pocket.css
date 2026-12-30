@@ -873,6 +873,8 @@ body:has(.night-clock) {
   display: block;
 }
 .welcome .hero {
+  min-height: 0;
+  width: 100%;
   aspect-ratio: 400/170;
   border: 0;
   border-bottom: var(--line);
@@ -1015,3 +1017,9 @@ body:has(.night-clock) {
   font-size: 14px;
   text-underline-offset: 3px;
 }
+
+.age-check { margin-block: 12px; text-align: left; }
+.age-check small { display: block; margin-top: 5px; }
+.age-check label { display: flex; align-items: center; gap: 7px; }
+.age-check label input[type=checkbox] { width: 18px; height: 18px; flex: none; padding: 0; }
+.account { overflow-wrap: anywhere; }

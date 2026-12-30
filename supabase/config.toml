@@ -1,2 +1,6 @@
 [functions.game-register]
 verify_jwt = false
+
+[functions.game-withdraw]
+# The handler validates the caller with Auth /user before any admin request.
+verify_jwt = false

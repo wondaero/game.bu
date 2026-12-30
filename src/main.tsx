@@ -1,3 +1,5 @@
+import { AgeGate } from './Age'
+import { needsAge } from './cloud'
 import { Install } from './Install'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -23,7 +25,7 @@ startCloud()
               <div className="welcome-body">
                 <h1>부: 100원으로 어디까지?</h1>
                 <Install />
-                {owner ? <Nickname /> : <Account />}
+                {needsAge ? <AgeGate /> : owner ? <Nickname /> : <Account />}
               </div>
             </div>
           </main>

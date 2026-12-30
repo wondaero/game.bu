@@ -12,8 +12,9 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return reply(200)
   if (req.method !== 'POST') return reply(405)
   try {
-    const { password, device } = await req.json().catch(() => ({}))
+    const { password, device, age14 } = await req.json().catch(() => ({}))
     if (
+      age14 !== true ||
       typeof device !== 'string' ||
       !/^[0-9a-f-]{36}$/i.test(device) ||
       typeof password !== 'string' ||
@@ -54,6 +55,7 @@ Deno.serve(async (req: Request) => {
       password,
       email_confirm: true,
       app_metadata: { signup_ticket: ticket },
+      user_metadata: { age14: true },
     })
     if (!user.ok) return reply(user.status === 422 ? 422 : 503)
     return reply(201, { id })

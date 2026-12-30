@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { type User } from '@supabase/supabase-js'
 import {
   client,
+  withdrawAccount,
   flush,
   syncStatus,
   game,
@@ -15,7 +16,14 @@ import {
   owner,
 } from './cloud'
 
+import { AgeCheck } from './Age'
+
+function rememberAge() {
+  sessionStorage.setItem('bu.age.oauth', String(Date.now() + 15 * 60_000))
+}
+
 export function Account() {
+  const [age, setAge] = useState(false)
   const [direct, setDirect] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [message, setMessage] = useState('')
@@ -40,6 +48,10 @@ export function Account() {
   }
   async function oauth(provider: 'google' | 'kakao') {
     if (!client) return
+    if (!user) {
+      if (!age) return
+      rememberAge()
+    }
     const options = {
       redirectTo: location.origin + '/',
       // Supabase appends scopes to Kakao defaults. Set the OAuth scope directly.
@@ -71,9 +83,10 @@ export function Account() {
       {user && !user.identities?.some(i => ['google','kakao'].includes(i.provider)) && (
         <p>체험 계정 · 플레이와 저장 가능<br />랭킹·결제·거래는 소셜 계정 연결이 필요합니다.</p>
       )}
+      {!user && <AgeCheck checked={age} change={setAge} />}
       {(['kakao', 'google'] as const).map(provider => {
         const linked = user?.identities?.some(i => i.provider === provider)
-        return <button key={provider} disabled={busy || linked}
+        return <button key={provider} disabled={busy || linked || (!user && !age)}
           onClick={() => run(() => oauth(provider))}>
           {provider === 'kakao' ? '카카오' : 'Google'} {linked ? '연결됨' : user ? '연결' : '로그인'}
         </button>
@@ -158,6 +171,7 @@ export function Account() {
           >
             <span className="logout-label">로그아웃</span>
           </button>
+          <button disabled={busy} onClick={() => run(withdrawAccount)}>회원 탈퇴</button>
         </>
       )}
       <p role="status">{busy ? '처리 중…' : message}</p>

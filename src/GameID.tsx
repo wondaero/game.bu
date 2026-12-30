@@ -1,8 +1,10 @@
+import { AgeCheck } from './Age'
 import { passwordError } from './password'
 import { useState } from 'react'
 import { client } from './cloud'
 
 export function GameID({ back }: { back: () => void }) {
+  const [age14, setAge] = useState(false)
   const [signup, setSignup] = useState(false)
   const [id, setId] = useState('')
   const [password, setPassword] = useState('')
@@ -16,12 +18,13 @@ export function GameID({ back }: { back: () => void }) {
     setBusy(true)
     try {
       if (signup && !issued) {
+        if (!age14) return
         const invalid = passwordError(password, repeat)
         if (invalid) return setMessage(invalid)
         const device = localStorage.getItem('bu.signup.device') || crypto.randomUUID()
         localStorage.setItem('bu.signup.device', device)
         const { data, error } = await client.functions.invoke('game-register', {
-          body: { password, device },
+          body: { password, device, age14 },
         })
         if (error?.context?.status === 429)
           return setMessage(
@@ -147,8 +150,9 @@ export function GameID({ back }: { back: () => void }) {
       {!signup && (
         <small>비밀번호를 잊으셨나요? 이미 연결한 카카오·Google로 로그인하면 기존 기록을 이용할 수 있습니다. 게임 ID만으로는 비밀번호를 재설정할 수 없습니다.</small>
       )}
+      {signup && !issued && <AgeCheck checked={age14} change={setAge} />}
       <div role="status">{message}</div>
-      <button type="submit" className="yellow" disabled={busy}>
+      <button type="submit" className="yellow" disabled={busy || (signup && !issued && !age14)}>
         {busy
           ? '처리 중…'
           : issued
