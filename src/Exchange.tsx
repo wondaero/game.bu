@@ -38,12 +38,12 @@ export function Guide({ s }: { s: State }) {
         <div className="guide" key={v}>
           {i <= s.best ? '★' : '☆'} {v}
           <span>
-            {i ? (10 ** (i + 3)).toLocaleString('ko-KR') : 0}원 · −{penalty(i)}
+            {i ? (10 ** (i + 3)).toLocaleString('ko-KR') : 0}원 · 최대 −{penalty(i)}
             %p
           </span>
         </div>
       ))}
-      <p>원금 보장 상품에는 등급에 따른 성공률 감소가 적용되지 않습니다.</p>
+      <p>기본 성공률 60% 미만은 차감 폭도 비례해 줄어듭니다. 원금 보장 상품에는 등급에 따른 성공률 감소가 적용되지 않습니다.</p>
     </>
   )
 }

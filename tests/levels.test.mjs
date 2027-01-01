@@ -42,7 +42,7 @@ test('selection keeps original limits at highest level and rejects locked or sta
   const top = levelOffer(base, 0, s, 0)
   assert(top.m > p.m && top.p < p.p)
   assert.equal(top.time, 10)
-  assert.equal(top.max, 101)
+  assert.equal(top.max, 161)
   assert.equal(unlocked(state(99), 0), 20)
 })
 
