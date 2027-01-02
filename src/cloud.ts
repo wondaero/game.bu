@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { batchUploads } from './syncPolicy'
 import { session } from './session'
 import type { State } from './engine'
 
@@ -27,7 +28,12 @@ function enqueue<T>(job: () => Promise<T>) {
   )
   return result
 }
+const uploads = batchUploads(
+  () => { if (dirty && !conflict) void upload() },
+  () => document.visibilityState === 'visible',
+)
 export async function flush() {
+  uploads.flush()
   await tail
   return !conflict && !dirty
 }
@@ -61,13 +67,15 @@ function upload() {
         if (dirty) localStorage.setItem(journal, dirty)
         else localStorage.removeItem(journal)
       }
-      status = '자동 저장됨'
+      status = dirty ? '기기에 저장됨 · 동기화 대기' : '자동 저장됨'
     } catch {
       status = '저장 지연 · 재시도 중'
+      uploads.schedule()
     }
   })
 }
 export function joinCloud(ticket: string, snapshot: State) {
+  uploads.flush()
   return enqueue(async () => {
     if (!client || conflict || dirty) throw Error()
     const { data, error } = await client
@@ -167,18 +175,25 @@ export async function startCloud() {
     JSON.stringify(
       pending?.revision === revision ? pending.snapshot : row.snapshot,
     ),
-    () => {
+    (batch) => {
       if (conflict) return
       dirty = JSON.stringify({ revision, snapshot: game.state })
       localStorage.setItem(journal, dirty)
-      void upload()
+      if (batch) {
+        status = '기기에 저장됨 · 동기화 대기'
+        uploads.schedule()
+      } else uploads.flush()
     },
   )
   if (pending?.revision === revision) {
     dirty = JSON.stringify(pending)
     void upload()
   }
-  window.setInterval(() => void upload(), 10000)
+  // Resume failed uploads on return. Session.listen also checkpoints active games on exit.
+  document.addEventListener('visibilitychange', uploads.flush)
+  window.addEventListener('pagehide', uploads.flush)
+  window.addEventListener('pageshow', uploads.flush)
+  window.addEventListener('online', uploads.flush)
 }
 
 export async function confirmAge() {

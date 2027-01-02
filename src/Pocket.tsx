@@ -783,7 +783,7 @@ function Rush({ index, close }: { index: number; close: () => void }) {
                   game.sync()
                   const saved = hit(s, index, t)
                   if (!x?.board?.targets.includes(t)) {
-                    game.save()
+                    game.saveHit()
                     setScore((old) => ({
                       total: old.total + saved,
                       last: saved,

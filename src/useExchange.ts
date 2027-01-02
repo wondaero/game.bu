@@ -1,3 +1,4 @@
+import { marketPollMs } from './syncPolicy'
 import { client, game, owner, joinCloud } from './cloud'
 import type { State } from './engine'
 import { useEffect, useState, useRef } from 'react'
@@ -83,7 +84,7 @@ export function useExchange(paused = false) {
         void request().catch(() => fail('시장 연결 지연 · 자동 재시도 중'))
     }
     poll()
-    const timer = setInterval(poll, owner ? 10000 : 4000)
+    const timer = setInterval(poll, owner ? marketPollMs : 4000)
     document.addEventListener('visibilitychange', poll)
     return () => {
       clearInterval(timer)
@@ -122,8 +123,11 @@ export function useExchange(paused = false) {
         return fail('이미 참여했거나 마감된 상품입니다.')
       commit()
     } catch (error) {
-      if (error instanceof Error && error.message === 'closed')
+      if (error instanceof Error && error.message === 'closed') {
+        // Capacity may have changed since the last poll.
+        if (owner) void request().catch(() => fail('시장 연결 지연 · 자동 재시도 중'))
         return fail('이미 참여했거나 마감된 상품입니다.')
+      }
       if (owner) {
         fail('투자 확인 실패 · 새로고침하여 서버 기록을 확인하세요.')
         return

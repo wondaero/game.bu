@@ -64,8 +64,9 @@ function decode(raw: string) {
 }
 export function session() {
   let key = 'pocket-v1'
-  let changed: (() => void) | undefined
+  let changed: ((batch: boolean) => void) | undefined
   let paused = false
+  let lastNotified = ''
   let checkpoint = performance.now()
   let warning = ''
   function load() {
@@ -90,14 +91,16 @@ export function session() {
     state.best = Math.max(state.best ?? 0, rank(assets(state)))
   }
   migrate()
-  function save(notify = true) {
+  function save(notify = true, batch = false) {
     if (warning || paused) return
     try {
-      localStorage.setItem(key, JSON.stringify(state))
+      const raw = JSON.stringify(state)
+      localStorage.setItem(key, raw)
       saved = performance.now()
-      if (notify && changed) {
+      if (notify && changed && raw !== lastNotified) {
         checkpoint = saved
-        changed()
+        changed(batch)
+        lastNotified = raw
       }
     } catch {
       warning = '저장 실패 · 현재 화면에서만 진행됩니다.'
@@ -148,13 +151,15 @@ export function session() {
     },
     apply(next: State) {
       state = next
+      lastNotified = JSON.stringify(next)
       paused = false
       stamp = performance.now()
       save(false)
     },
-    activate(owner: string, raw: string, notify: () => void) {
+    activate(owner: string, raw: string, notify: (batch: boolean) => void) {
       key = 'pocket-account-' + owner
       this.restore(raw)
+      lastNotified = raw
       changed = notify
     },
     get state() {
@@ -165,6 +170,7 @@ export function session() {
     },
     sync,
     save,
+    saveHit: () => save(true, true),
     listen,
     restore(raw: string) {
       const next = decode(raw)
