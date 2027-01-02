@@ -3,7 +3,7 @@ import { stages } from './stages'
 import { Paper } from './Paper'
 import { Install } from './Install'
 import { Account } from './Account'
-import { useEffect, useRef, useReducer, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useReducer, useState } from 'react'
 import { config as c } from './config'
 import {
   advance,
@@ -105,6 +105,8 @@ function Details({ p }: { p: Product }) {
     </>
   )
 }
+const ServerRush = lazy(() => import('./ServerRush'))
+
 export default function Pocket() {
   const [, render] = useReducer((x) => x + 1, 0)
   const [panel, open] = useState<string | Offer>('')
@@ -132,18 +134,29 @@ export default function Pocket() {
   const active = s.slots.filter(Boolean).length
   const [slot, setSlot] = useState(0)
   const night = panel === '절전 모드'
-  const exchange = useExchange(night)
+  const rushExit = useRef<(() => void) | null>(null)
+  const bindExit = useCallback((fn: (() => void) | null) => { rushExit.current = fn }, [])
+  const [serverSlot, setServerSlot] = useState<number | null>(null)
+  const finishRush = useCallback(() => {
+    setServerSlot(null)
+    open('')
+  }, [])
+  const exchange = useExchange(night || serverSlot !== null)
   const close = () => {
-    if (!exchange.busy) open('')
+    if (rushExit.current) return rushExit.current()
+    if (!exchange.busy) finishRush()
   }
   useEffect(() => game.listen(render, night ? 1000 : c.tickMs), [night])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !exchange.busy) open('')
+      if (e.key === 'Escape' && !exchange.busy) {
+        if (rushExit.current) rushExit.current()
+        else finishRush()
+      }
     }
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
-  }, [exchange.busy])
+  }, [exchange.busy, finishRush])
   if (hasConflict())
     return (
       <main>
@@ -472,7 +485,11 @@ export default function Pocket() {
               </button>
             </h2>
             {panel === '계정' && <Account />}
-            {panel === '투자 상세' && <Rush index={slot} close={close} />}
+            {panel === '투자 상세' && (serverSlot !== null
+              ? <Suspense fallback={<p>시간 조작 준비 중…</p>}>
+                  <ServerRush index={serverSlot} exit={bindExit} close={finishRush} leave={close} />
+                </Suspense>
+              : <Rush index={slot} close={close} begin={() => setServerSlot(slot)} />)}
             {p && base && (
               <>
                 <label className="line">
@@ -675,7 +692,7 @@ function change(saved: number) {
   return (saved > 0 ? '−' : saved < 0 ? '+' : '') + duration(Math.abs(saved))
 }
 
-function Rush({ index, close }: { index: number; close: () => void }) {
+function Rush({ index, close, begin }: { index: number; close: () => void; begin: () => void }) {
   const [playing, start] = useState(false)
   const [score, setScore] = useState({ total: 0, count: 0, last: 0 })
   const [, draw] = useReducer((n) => n + 1, 0)
@@ -757,7 +774,7 @@ function Rush({ index, close }: { index: number; close: () => void }) {
               <p>
                 쿠폰은 전용 시간부터 줄이고 남는 만큼 일반 단축에 적용됩니다.
               </p>
-              <button className="yellow" onClick={() => start(true)}>
+              <button className="yellow" onClick={() => owner ? begin() : start(true)}>
                 <TimeLabel />
               </button>
             </>
