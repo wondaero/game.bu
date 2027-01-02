@@ -738,6 +738,7 @@ function Rush({ index, close, begin }: { index: number; close: () => void; begin
               <p>
                 쿠폰은 전용 시간부터 줄이고 남는 만큼 일반 단축에 적용됩니다.
               </p>
+              {owner && <small>서버가 시작 시각과 5분간의 버튼 일정을 발급합니다. 5분마다 또는 나갈 때 선택한 칸과 클릭 시점을 서버에서 검증해 단축 시간을 확정합니다.</small>}
               <button className="yellow" onClick={() => owner ? begin() : start(true)}>
                 <TimeLabel />
               </button>
