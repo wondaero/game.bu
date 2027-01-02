@@ -149,12 +149,12 @@ export function session() {
     pause(on: boolean) {
       paused = on
     },
-    apply(next: State) {
+    apply(next: State, notify = false) {
       state = next
-      lastNotified = JSON.stringify(next)
+      if (!notify) lastNotified = JSON.stringify(next)
       paused = false
       stamp = performance.now()
-      save(false)
+      save(notify)
     },
     activate(owner: string, raw: string, notify: (batch: boolean) => void) {
       key = 'pocket-account-' + owner

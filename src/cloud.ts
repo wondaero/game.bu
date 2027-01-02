@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { batchUploads } from './syncPolicy'
 import { session } from './session'
-import type { State } from './engine'
+import { advance, type State } from './engine'
+import type { Schedule, Submission } from './rush'
 
 const oauthReturn = new URLSearchParams(location.search).has('code')
 export let needsAge = false
@@ -185,6 +186,17 @@ export async function startCloud() {
       } else uploads.flush()
     },
   )
+  const rushKey = 'pocket-rush-' + owner
+  const interrupted = JSON.parse(localStorage.getItem(rushKey) ?? 'null')
+  if (interrupted && interrupted.expected === revision && !pending) {
+    try {
+      await rushRequest(interrupted.idx, interrupted)
+    } catch (error) {
+      if (!(error instanceof Error && ['expired', 'invalid click', 'limit'].includes(error.message))) throw error
+      status = '미니게임 기록 만료 또는 검증 실패 · 이전 저장 유지'
+      localStorage.removeItem(rushKey)
+    }
+  } else if (interrupted) localStorage.removeItem(rushKey)
   if (pending?.revision === revision) {
     dirty = JSON.stringify(pending)
     void upload()
@@ -214,7 +226,7 @@ export async function withdrawAccount() {
   dirty = ''
   const pending = 'pocket-pending-' + owner
   for (const name of Object.keys(localStorage)) {
-    if (name === 'pocket-v1' || name === 'local-offers' || name === 'pocket-account-' + owner ||
+    if (name === 'pocket-rush-' + owner || name === 'pocket-v1' || name === 'local-offers' || name === 'pocket-account-' + owner ||
         name === pending || name.startsWith(pending + '-')) localStorage.removeItem(name)
   }
   try {
@@ -226,4 +238,48 @@ export async function withdrawAccount() {
       localStorage.removeItem(storageKey)
     location.replace('/')
   }
+}
+
+type RushResult = {
+  revision: string; end: number; cut: number; elapsed: number
+} & Partial<Schedule>
+
+export function rememberRush(record: Submission) {
+  localStorage.setItem('pocket-rush-' + owner, JSON.stringify(record))
+}
+
+export function rushRequest(idx: number, record?: Submission, renew = false) {
+  return enqueue(async () => {
+    if (!client || conflict || dirty) throw Error('sync')
+    const { data, error } = await client.rpc('pocket_rush', {
+      idx, expected: record?.expected ?? revision, session_id: record?.id ?? null,
+      clicks: record?.clicks ?? [], renew,
+    }).abortSignal(AbortSignal.timeout(12000))
+    if (error || !data?.revision) {
+      if (error?.message === 'stale') conflict = true
+      throw Error(error?.message ?? 'network')
+    }
+    const result = data as RushResult
+    revision = result.revision
+    if (record) {
+      const next = structuredClone(game.state)
+      const slot = next.slots[idx]!
+      slot.end = Math.max(next.now, result.end)
+      slot.cut = result.cut
+      advance(next, result.elapsed / 60000)
+      const completed = next.serial !== game.state.serial || next.recover !== game.state.recover
+      // A completed investment also changes cash/history outside the rush RPC.
+      game.apply(next, completed && !result.id)
+      localStorage.removeItem('pocket-rush-' + owner)
+      status = '서버 정산 완료'
+    }
+    if (result.id && result.startMs && result.events && game.state.slots[idx]) {
+      game.pause(true)
+      return {
+        schedule: { id: result.id, startMs: result.startMs, events: result.events },
+        record: { id: result.id, idx, expected: revision, clicks: [] } as Submission,
+      }
+    }
+    return null
+  })
 }
